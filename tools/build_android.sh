@@ -16,12 +16,13 @@
 # copies it into its private external files dir (see docs/BUILD-MOBILE.md).
 #
 # Usage:
-#   tools/build_android.sh [--sdl-dir DIR] [--ndk DIR]
+#   tools/build_android.sh [--sdl-dir DIR] [--ndk DIR] [--pcrecomp DIR]
 #                          [--jobs N] [--native-only] [--clean] [--release]
 #
 # Environment:
 #   ANDROID_NDK_HOME / ANDROID_NDK_ROOT    NDK r27c
 #   DAYTONA_SDL2_DIR                     prebuilt SDL prefix (tools/build_sdl_android.sh)
+#   PCRECOMP                             pcrecomp checkout (default: <repo>/pcrecomp)
 #   ANDROID_HOME / ANDROID_SDK_ROOT        Android SDK (Gradle path only)
 #   DAYTONA_ANDROID_BUILD                native build dir (default build/android-game)
 # =============================================================================
@@ -31,6 +32,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
 NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-/opt/android/android-ndk-r27c}}"
 SDL_DIR="${DAYTONA_SDL2_DIR:-$ROOT/build/android-deps/prefix}"
+PCRECOMP_DIR="${PCRECOMP:-$ROOT/pcrecomp}"
 BUILD="${DAYTONA_ANDROID_BUILD:-$ROOT/build/android-game}"
 API=24
 JOBS=2
@@ -42,6 +44,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --ndk)         NDK="$2"; shift 2 ;;
         --sdl-dir)     SDL_DIR="$2"; shift 2 ;;
+        --pcrecomp)    PCRECOMP_DIR="$2"; shift 2 ;;
         --jobs|-j)     JOBS="$2"; shift 2 ;;
         -j[0-9]*)      JOBS="${1#-j}"; shift ;;
         --native-only) NATIVE_ONLY=1; shift ;;
@@ -57,6 +60,9 @@ done
 [ -f "$SDL_DIR/lib/libSDL2.so" ] || {
     echo "ERROR: no prebuilt SDL2 in $SDL_DIR (pass --sdl-dir, or run tools/build_sdl_android.sh)" >&2
     exit 1; }
+[ -f "$PCRECOMP_DIR/cmake/pcrecomp_gen.cmake" ] || {
+    echo "ERROR: no pcrecomp checkout at $PCRECOMP_DIR (pass --pcrecomp, or set PCRECOMP)" >&2
+    exit 1; }
 command -v cmake >/dev/null || { echo "ERROR: cmake not in PATH" >&2; exit 1; }
 
 if [ "$CLEAN" = 1 ]; then rm -rf "$BUILD"; fi
@@ -67,6 +73,7 @@ cmake -S "$ROOT" -B "$BUILD" -G "Unix Makefiles" \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM="android-$API" \
     -DCMAKE_BUILD_TYPE=Release \
+    -DPCRECOMP="$PCRECOMP_DIR" \
     -DDAYTONA_SDL2_DIR="$SDL_DIR"
 cmake --build "$BUILD" -j"$JOBS"
 

@@ -131,7 +131,8 @@ docker run --rm --platform linux/amd64 -v "$PWD:/work" -w /work debian:10 \
 
 # Android（NDK r27c、JDK 17、ANDROID_HOME）
 bash tools/build_sdl_android.sh --ndk "$ANDROID_NDK_HOME" --prefix "$PWD/build/android-deps/prefix"
-bash tools/build_android.sh --ndk "$ANDROID_NDK_HOME" --sdl-dir "$PWD/build/android-deps/prefix"
+bash tools/build_android.sh --ndk "$ANDROID_NDK_HOME" --pcrecomp "$PWD/pcrecomp" \
+    --sdl-dir "$PWD/build/android-deps/prefix"
 
 # iOS（macOS + Xcode）
 bash tools/build_sdl_ios.sh --prefix "$PWD/build/ios-deps/prefix"
@@ -145,5 +146,6 @@ bash tools/build_ios.sh --pcrecomp "$PWD/pcrecomp" --sdl-dir "$PWD/build/ios-dep
 - 移动端产物未签名：iOS `.ipa` 用 TrollStore / AltStore / Sideloadly 侧载；Android 是 debug APK。
 - 真机行为（Android SAF 导入、虚拟按键与布局编辑器、iOS “文件”App 导入与触摸、手柄热插拔）
   无法由 CI 替代，仍需真机验证。
-- 首次实跑暴露并修复的两处：`android-actions/setup-android` 的 `packages` 必须是空格分隔的
-  单行字符串；iOS 的 `MACOSX_BUNDLE` 目标安装规则必须带 `BUNDLE DESTINATION`。
+- 首次实跑暴露并修复的三处：`android-actions/setup-android` 的 `packages` 必须是空格分隔的
+  单行字符串；iOS 的 `MACOSX_BUNDLE` 目标安装规则必须带 `BUNDLE DESTINATION`；
+  `build_android.sh` 的 cmake 没有传 `-DPCRECOMP`（干净构建目录会直接报错）。

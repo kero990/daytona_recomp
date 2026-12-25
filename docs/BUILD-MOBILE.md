@@ -83,6 +83,7 @@ DAYTONA.INI [Input] 的键位（overlay 优先）
 bash tools/build_sdl_android.sh --ndk "$ANDROID_NDK_HOME" -j2
 
 # 2. native 库 + Gradle APK
+#    pcrecomp 默认取仓库根的 pcrecomp/，在别处就加 --pcrecomp DIR（或设 PCRECOMP）
 bash tools/build_android.sh --ndk "$ANDROID_NDK_HOME" \
      --sdl-dir build/android-deps/prefix -j2
 # -> platform/android/app/build/outputs/apk/debug/app-debug.apk
