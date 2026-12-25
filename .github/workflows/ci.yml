@@ -3,11 +3,14 @@
 # Platforms: Linux x86-64, Linux arm64 (native Debian 10 / glibc 2.28), Android
 # arm64-v8a, iOS arm64 (unsigned). No Windows native port.
 #
+# Push to main / manual dispatch: build all four platforms, no Release.
+# Push a v* tag: same builds + a GitHub Release. Releases are pre-releases until
+# the repository variable DAYTONA_STABLE_RELEASE is set to 'true'.
+#
 # The lifted C (src/recomp/gen) and the pcrecomp toolchain are not in the
-# repository (the first comes from the player's own game files, the second is a
-# pinned external checkout). The `deps` job fetches both from a private WebDAV
-# folder, verifies them against config/lift.lock.json + config/toolchain.lock.json
-# and stores them in the Actions cache for the build jobs. See docs/CI.md.
+# repository; the shared deps workflow fetches them from a private WebDAV
+# folder, verifies them against the lock files and caches them for the build
+# jobs. See docs/CI.md.
 name: CI
 
 on:
@@ -27,29 +30,8 @@ env:
 jobs:
   deps:
     name: deps (lifted code + pcrecomp)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Restore lifted code + pcrecomp cache
-        id: cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            src/recomp/gen
-            pcrecomp
-          key: daytona-deps-v1-${{ hashFiles('config/lift.lock.json', 'config/toolchain.lock.json') }}
-
-      - name: Fetch from WebDAV (cache miss)
-        if: steps.cache.outputs.cache-hit != 'true'
-        env:
-          WEBDAV_URL: ${{ secrets.WEBDAV_URL }}
-          WEBDAV_USER: ${{ secrets.WEBDAV_USER }}
-          WEBDAV_PASS: ${{ secrets.WEBDAV_PASS }}
-        run: python3 tools/ci_deps.py fetch --root "$GITHUB_WORKSPACE"
-
-      - name: Verify lock files
-        run: python3 tools/ci_deps.py verify --root "$GITHUB_WORKSPACE"
+    uses: ./.github/workflows/_deps.yml
+    secrets: inherit
 
   checks:
     name: desktop logic checks
@@ -71,187 +53,31 @@ jobs:
   linux:
     name: linux-${{ matrix.arch }} (Debian 10, glibc 2.28)
     needs: deps
-    # Native arm64 runner when the repo sets the DAYTONA_ARM64_RUNNER variable
-    # (e.g. ubuntu-24.04-arm); otherwise the arm64 build runs under QEMU on
-    # ubuntu-latest. Native is much faster; QEMU works on any plan.
-    runs-on: ${{ matrix.arch == 'arm64' && vars.DAYTONA_ARM64_RUNNER || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: x64
             platform: linux/amd64
+            runner: ubuntu-latest
           - arch: arm64
             platform: linux/arm64
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Restore lifted code + pcrecomp
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            src/recomp/gen
-            pcrecomp
-          key: daytona-deps-v1-${{ hashFiles('config/lift.lock.json', 'config/toolchain.lock.json') }}
-          fail-on-cache-miss: true
-
-      - name: Set up QEMU for linux/arm64
-        if: matrix.arch == 'arm64' && vars.DAYTONA_ARM64_RUNNER == ''
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-
-      - name: Build in debian:10 (native arch, no cross-compilation)
-        run: |
-          mkdir -p dist
-          docker run --rm --platform ${{ matrix.platform }} \
-            -v "$GITHUB_WORKSPACE:/work" -w /work \
-            debian:10 \
-            bash /work/tools/build_linux_glibc228.sh \
-              --arch ${{ matrix.arch }} \
-              --pcrecomp /work/pcrecomp \
-              --src /work --out /work/dist \
-              --jobs "$(nproc)"
-
-      - name: Upload tarball
-        uses: actions/upload-artifact@v4
-        with:
-          name: daytona-linux-${{ matrix.arch }}
-          path: dist/daytona-recomp-linux-*.tar.gz
-          if-no-files-found: error
+            runner: ubuntu-24.04-arm
+    uses: ./.github/workflows/_build-linux.yml
+    with:
+      arch: ${{ matrix.arch }}
+      platform: ${{ matrix.platform }}
+      runner: ${{ matrix.runner }}
 
   android:
     name: android-arm64-v8a (APK)
     needs: deps
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Restore lifted code + pcrecomp
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            src/recomp/gen
-            pcrecomp
-          key: daytona-deps-v1-${{ hashFiles('config/lift.lock.json', 'config/toolchain.lock.json') }}
-          fail-on-cache-miss: true
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-34
-            build-tools;34.0.0
-
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses > /dev/null || true
-
-      - name: Install NDK r27c
-        run: |
-          curl -fL --retry 3 -o "$RUNNER_TEMP/ndk.zip" \
-            https://dl.google.com/android/repository/android-ndk-r27c-linux.zip
-          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
-          rm -f "$RUNNER_TEMP/ndk.zip"
-          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r27c" >> "$GITHUB_ENV"
-
-      - name: Restore prebuilt SDL prefix
-        uses: actions/cache@v4
-        with:
-          path: build/android-deps/prefix
-          key: android-sdl-prefix-${{ hashFiles('tools/build_sdl_android.sh') }}
-
-      - name: Restore Gradle cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.gradle
-          key: gradle-${{ runner.os }}-${{ hashFiles('platform/android/**/*.gradle', 'platform/android/gradle/wrapper/gradle-wrapper.properties') }}
-
-      - name: Version from tag
-        run: |
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            echo "DAYTONA_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-          else
-            echo "DAYTONA_VERSION=0.0.0-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
-          fi
-          echo "DAYTONA_VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
-
-      - name: Build SDL stack (SDL2 + freetype + SDL2_ttf)
-        run: |
-          bash tools/build_sdl_android.sh --ndk "$ANDROID_NDK_HOME" \
-            --prefix "$PWD/build/android-deps/prefix" -j"$(nproc)"
-
-      - name: Build libmain.so + APK
-        run: |
-          bash tools/build_android.sh --ndk "$ANDROID_NDK_HOME" \
-            --sdl-dir "$PWD/build/android-deps/prefix" -j"$(nproc)"
-
-      - name: Collect APK
-        run: |
-          mkdir -p dist
-          cp platform/android/app/build/outputs/apk/debug/app-debug.apk \
-            dist/Daytona-android-arm64-debug.apk
-          ls -lh dist/Daytona-android-arm64-debug.apk
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: daytona-android
-          path: dist/Daytona-android-arm64-debug.apk
-          if-no-files-found: error
+    uses: ./.github/workflows/_build-android.yml
 
   ios:
     name: ios-arm64 (unsigned ipa)
     needs: deps
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Restore lifted code + pcrecomp
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            src/recomp/gen
-            pcrecomp
-          key: daytona-deps-v1-${{ hashFiles('config/lift.lock.json', 'config/toolchain.lock.json') }}
-          fail-on-cache-miss: true
-
-      - name: Restore prebuilt SDL prefix
-        uses: actions/cache@v4
-        with:
-          path: build/ios-deps/prefix
-          key: ios-sdl-prefix-${{ hashFiles('tools/build_sdl_ios.sh', 'tools/patch_sdl2_ios.py') }}
-
-      - name: Version from tag
-        run: |
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            echo "DAYTONA_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-          else
-            echo "DAYTONA_VERSION=0.0.0-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
-          fi
-
-      - name: Build SDL stack (static, arm64)
-        run: |
-          bash tools/build_sdl_ios.sh --prefix "$PWD/build/ios-deps/prefix" \
-            -j"$(sysctl -n hw.ncpu)"
-
-      - name: Build unsigned .app + .ipa
-        run: |
-          bash tools/build_ios.sh --pcrecomp "$PWD/pcrecomp" \
-            --sdl-dir "$PWD/build/ios-deps/prefix" \
-            --dist-dir "$PWD/dist" \
-            --jobs "$(sysctl -n hw.ncpu)"
-
-      - name: Upload ipa
-        uses: actions/upload-artifact@v4
-        with:
-          name: daytona-ios
-          path: dist/Daytona-ios-unsigned.ipa
-          if-no-files-found: error
+    uses: ./.github/workflows/_build-ios.yml
 
   release:
     name: release
@@ -276,11 +102,14 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Pre-releases only until the project is declared mature: every tag
+          # Release is marked prerelease unless this repository variable is 'true'.
+          STABLE_RELEASE: ${{ vars.DAYTONA_STABLE_RELEASE }}
         run: |
           args=(--title "Daytona USA recomp $GITHUB_REF_NAME" --generate-notes)
-          case "$GITHUB_REF_NAME" in
-            *-*) args+=(--prerelease) ;;
-          esac
+          if [ "$STABLE_RELEASE" != "true" ]; then
+            args+=(--prerelease)
+          fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           else

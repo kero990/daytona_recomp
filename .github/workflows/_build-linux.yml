@@ -1,0 +1,62 @@
+# Shared Linux build (reusable workflow).
+#
+# Builds inside a debian:10 container running on a native runner of the target
+# architecture (no cross-compilation; glibc 2.28 baseline, SDL2 from source).
+name: Build (Linux glibc 2.28)
+
+on:
+  workflow_call:
+    inputs:
+      arch:
+        description: Guest/target architecture name used by the build script (x64 / arm64)
+        type: string
+        required: true
+      platform:
+        description: Docker --platform value matching a native runner (linux/amd64 / linux/arm64)
+        type: string
+        required: true
+      runner:
+        description: GitHub-hosted runner of the same CPU architecture (ubuntu-latest / ubuntu-24.04-arm)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  DAYTONA_GH_MIRROR: ""
+
+jobs:
+  build:
+    name: linux-${{ inputs.arch }}
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore lifted code + pcrecomp
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            src/recomp/gen
+            pcrecomp
+          key: daytona-deps-v1-${{ hashFiles('config/lift.lock.json', 'config/toolchain.lock.json') }}
+          fail-on-cache-miss: true
+
+      - name: Build in debian:10 (native arch, no cross-compilation)
+        run: |
+          mkdir -p dist
+          docker run --rm --platform ${{ inputs.platform }} \
+            -v "$GITHUB_WORKSPACE:/work" -w /work \
+            debian:10 \
+            bash /work/tools/build_linux_glibc228.sh \
+              --arch ${{ inputs.arch }} \
+              --pcrecomp /work/pcrecomp \
+              --src /work --out /work/dist \
+              --jobs "$(nproc)"
+
+      - name: Upload tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: daytona-linux-${{ inputs.arch }}
+          path: dist/daytona-recomp-linux-*.tar.gz
+          if-no-files-found: error

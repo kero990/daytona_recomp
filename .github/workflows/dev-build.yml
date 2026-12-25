@@ -1,0 +1,119 @@
+# Test build: pick ONE platform, build only that artifact and upload it to
+# bashupload.app so it can be installed and tried without cutting a Release.
+#
+# Manual only: Actions -> "Test build" -> Run workflow, pick the branch/tag and
+# the platform. To test an uncommitted idea, push the branch first.
+name: Test build (one platform -> bashupload.app)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Platform artifact to build'
+        type: choice
+        required: true
+        default: android
+        options:
+          - android
+          - ios
+          - linux-x64
+          - linux-arm64
+
+permissions:
+  contents: read
+
+env:
+  DAYTONA_GH_MIRROR: ""
+  # bashupload.app: with X-Expiration-Seconds the file can be downloaded
+  # repeatedly until it expires (without the header it is one-shot).
+  BASHUPLOAD_EXPIRE_SECONDS: "86400"
+
+jobs:
+  deps:
+    name: deps (lifted code + pcrecomp)
+    uses: ./.github/workflows/_deps.yml
+    secrets: inherit
+
+  linux-x64:
+    name: linux-x64 (Debian 10, glibc 2.28)
+    if: inputs.platform == 'linux-x64'
+    needs: deps
+    uses: ./.github/workflows/_build-linux.yml
+    with:
+      arch: x64
+      platform: linux/amd64
+      runner: ubuntu-latest
+
+  linux-arm64:
+    name: linux-arm64 (Debian 10, glibc 2.28)
+    if: inputs.platform == 'linux-arm64'
+    needs: deps
+    uses: ./.github/workflows/_build-linux.yml
+    with:
+      arch: arm64
+      platform: linux/arm64
+      runner: ubuntu-24.04-arm
+
+  android:
+    name: android-arm64-v8a (APK)
+    if: inputs.platform == 'android'
+    needs: deps
+    uses: ./.github/workflows/_build-android.yml
+
+  ios:
+    name: ios-arm64 (unsigned ipa)
+    if: inputs.platform == 'ios'
+    needs: deps
+    uses: ./.github/workflows/_build-ios.yml
+
+  upload:
+    name: upload to bashupload.app
+    needs: [linux-x64, linux-arm64, android, ios]
+    if: >-
+      always() && !cancelled() &&
+      (needs.linux-x64.result == 'success' ||
+       needs.linux-arm64.result == 'success' ||
+       needs.android.result == 'success' ||
+       needs.ios.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: daytona-*
+          path: dist
+          merge-multiple: true
+
+      - name: Upload artifact to bashupload.app
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(dist/*)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::no artifact downloaded"
+            exit 1
+          fi
+          links=$(mktemp)
+          for f in "${files[@]}"; do
+            echo "Uploading $f ($(du -h "$f" | cut -f1)) ..."
+            out=$(curl -sS --fail --retry 3 --retry-delay 5 \
+              -H "X-Expiration-Seconds: $BASHUPLOAD_EXPIRE_SECONDS" \
+              -T "$f" https://bashupload.app/)
+            echo "$out"
+            url=$(printf '%s\n' "$out" \
+              | grep -oE 'https?://bashupload\.app/[A-Za-z0-9._-]+' \
+              | head -n1 | sed 's#^http://#https://#')
+            if [ -z "$url" ]; then
+              echo "::error::bashupload.app did not return a URL for $f"
+              exit 1
+            fi
+            echo "URL: $url"
+            printf -- '- `%s`: %s\n' "$(basename "$f")" "$url" >> "$links"
+          done
+          {
+            echo "## Test build artifact"
+            echo
+            cat "$links"
+            echo
+            echo "Expires in ${BASHUPLOAD_EXPIRE_SECONDS}s; downloadable repeatedly until then."
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$links"

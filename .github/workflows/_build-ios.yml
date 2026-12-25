@@ -1,0 +1,60 @@
+# Shared iOS build (reusable workflow): static SDL2 from source + unsigned ipa.
+name: Build (iOS arm64)
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  DAYTONA_GH_MIRROR: ""
+
+jobs:
+  build:
+    name: ios-arm64 (unsigned ipa)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore lifted code + pcrecomp
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            src/recomp/gen
+            pcrecomp
+          key: daytona-deps-v1-${{ hashFiles('config/lift.lock.json', 'config/toolchain.lock.json') }}
+          fail-on-cache-miss: true
+
+      - name: Restore prebuilt SDL prefix
+        uses: actions/cache@v4
+        with:
+          path: build/ios-deps/prefix
+          key: ios-sdl-prefix-${{ hashFiles('tools/build_sdl_ios.sh', 'tools/patch_sdl2_ios.py') }}
+
+      - name: Version from tag
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "DAYTONA_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "DAYTONA_VERSION=0.0.0-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build SDL stack (static, arm64)
+        run: |
+          bash tools/build_sdl_ios.sh --prefix "$PWD/build/ios-deps/prefix" \
+            -j"$(sysctl -n hw.ncpu)"
+
+      - name: Build unsigned .app + .ipa
+        run: |
+          bash tools/build_ios.sh --pcrecomp "$PWD/pcrecomp" \
+            --sdl-dir "$PWD/build/ios-deps/prefix" \
+            --dist-dir "$PWD/dist" \
+            --jobs "$(sysctl -n hw.ncpu)"
+
+      - name: Upload ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: daytona-ios
+          path: dist/Daytona-ios-unsigned.ipa
+          if-no-files-found: error

@@ -1,0 +1,49 @@
+# Shared dependency job (reusable workflow).
+#
+# The lifted C (src/recomp/gen) and the pcrecomp toolchain are not in the
+# repository, so this fetches both from the private WebDAV folder, verifies
+# them against config/lift.lock.json + config/toolchain.lock.json and stores
+# them in the Actions cache that the build jobs restore. See docs/CI.md.
+name: deps
+
+on:
+  workflow_call:
+    secrets:
+      WEBDAV_URL:
+        required: true
+      WEBDAV_USER:
+        required: false
+      WEBDAV_PASS:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  DAYTONA_GH_MIRROR: ""
+
+jobs:
+  deps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore lifted code + pcrecomp cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            src/recomp/gen
+            pcrecomp
+          key: daytona-deps-v1-${{ hashFiles('config/lift.lock.json', 'config/toolchain.lock.json') }}
+
+      - name: Fetch from WebDAV (cache miss)
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          WEBDAV_URL: ${{ secrets.WEBDAV_URL }}
+          WEBDAV_USER: ${{ secrets.WEBDAV_USER }}
+          WEBDAV_PASS: ${{ secrets.WEBDAV_PASS }}
+        run: python3 tools/ci_deps.py fetch --root "$GITHUB_WORKSPACE"
+
+      - name: Verify lock files
+        run: python3 tools/ci_deps.py verify --root "$GITHUB_WORKSPACE"
