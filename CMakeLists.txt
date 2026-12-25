@@ -286,7 +286,15 @@ add_custom_target(lift_codegen
 # Only the port is installed: the lifted code is compiled into the binary, and
 # the game's own files are the player's to supply (see README).
 include(GNUInstallDirs)
-install(TARGETS daytona_recomp RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+if(IOS)
+    # A MACOSX_BUNDLE target needs a BUNDLE destination; without it CMake
+    # refuses to configure (and the Xcode build never starts).
+    install(TARGETS daytona_recomp
+        BUNDLE DESTINATION "."
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+else()
+    install(TARGETS daytona_recomp RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/README.md")
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
         DESTINATION "${CMAKE_INSTALL_DOCDIR}")

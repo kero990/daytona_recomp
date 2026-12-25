@@ -73,18 +73,20 @@ for photos). It is behind mods because the loader is the hard half.
 
 ## 5. Delivery: CI, releases and on-device verification
 
-What is in place: `.github/workflows/ci.yml` with `deps` (WebDAV `gen.tar.gz` +
-`pcrecomp.tar.gz`, verified against `config/lift.lock.json` and
-`config/toolchain.lock.json`, cached for the build jobs), `checks` (desktop logic
-tests that need no game files), `linux` (x64 / arm64 in `debian:10`, glibc 2.28),
-`android` (NDK r27c + Gradle debug APK), `ios` (`macos-latest`, unsigned ipa) and
-`release` (`v*` tags). Configuration and archive layout are in `docs/CI.md`.
+What is in place: `.github/workflows/ci.yml` with `deps` (reusable `_deps.yml`: WebDAV
+`gen.tar.gz` + `pcrecomp.tar.gz`, verified against `config/lift.lock.json` and
+`config/toolchain.lock.json`, cached for the build jobs), `checks` (desktop logic tests
+that need no game files), `linux` (x64 / arm64 on native runners in `debian:10`, glibc
+2.28), `android` (NDK r27c + Gradle debug APK), `ios` (`macos-latest`, unsigned ipa) and
+`release` (manual `v*` tags only; every Release stays a pre-release until the repository
+variable `DAYTONA_STABLE_RELEASE=true` is set). The build jobs are reusable workflows
+(`_build-linux.yml`, `_build-android.yml`, `_build-ios.yml`) shared with
+`.github/workflows/dev-build.yml`, the manual one-platform test build that uploads the
+artifact to bashupload.app for quick device testing without cutting a Release.
+Configuration and archive layout are in `docs/CI.md`.
 
 What is left:
 
-* Run the workflow on GitHub for the first time and get all four platform jobs
-  green; the Xcode command line in `tools/build_ios.sh` and the Gradle wrapper
-  download are the two pieces that could not be checked locally.
 * Device checks: Android SAF import and the touch layout editor; iOS sideload,
   Files-app import into `Documents/` and touch coordinates.
 * Longer runtime regression on a machine that has the game files (full race,

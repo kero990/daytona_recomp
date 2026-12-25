@@ -5,23 +5,48 @@ Android arm64-v8a、iOS arm64，不含 Windows 原生），并在推送 `v*` tag
 
 ## Job 一览
 
+构建逻辑放在可复用 workflow 里（`_deps.yml`、`_build-linux.yml`、`_build-android.yml`、
+`_build-ios.yml`），`ci.yml` 和试编用的 `dev-build.yml` 都调用它们，改一处两边生效。
+
 | job | runner | 做什么 | 产物 |
 | --- | --- | --- | --- |
-| `deps` | `ubuntu-latest` | 从 WebDAV 拉 `gen.tar.gz` + `pcrecomp.tar.gz`，解包后按 `config/lift.lock.json` / `config/toolchain.lock.json` 校验，结果存 Actions cache | Actions cache |
+| `deps`（`_deps.yml`） | `ubuntu-latest` | 从 WebDAV 拉 `gen.tar.gz` + `pcrecomp.tar.gz`，解包后按 `config/lift.lock.json` / `config/toolchain.lock.json` 校验，结果存 Actions cache | Actions cache |
 | `checks` | `ubuntu-latest` | shell / Python 语法检查、`tools/touch_pad_check.sh`、`tools/ios_platform_check.sh`（不需要游戏文件） | 无 |
-| `linux`（矩阵 `x64` / `arm64`） | `ubuntu-latest`（arm64 默认 QEMU，见下文） | `docker run debian:10` 在**目标架构的原生容器**里跑 `tools/build_linux_glibc228.sh`：Debian 10 apt 源切 `archive.debian.org`、CMake 3.25.3 官方二进制、源码编译 SDL2 2.30.11 + SDL2_ttf 2.22.0、`readelf -V` 校验 GLIBC ≤ 2.28、打包带 `$ORIGIN/lib` rpath | `daytona-recomp-linux-x86_64.tar.gz`、`daytona-recomp-linux-aarch64.tar.gz` |
-| `android` | `ubuntu-latest` | JDK 17 + Android SDK（`platforms;android-34`、`build-tools;34.0.0`）+ NDK r27c → `tools/build_sdl_android.sh` → `tools/build_android.sh`（`libmain.so` + Gradle `assembleDebug`） | `Daytona-android-arm64-debug.apk` |
-| `ios` | `macos-latest` | Xcode + `tools/build_sdl_ios.sh`（含 UIScene 生命周期补丁）→ `tools/build_ios.sh`（不签名） | `Daytona-ios-unsigned.ipa` |
-| `release` | `ubuntu-latest`，仅 `v*` tag | 下载全部 artifact，生成 `SHA256SUMS.txt`，`gh release create` 发布；tag 含 `-` 自动标 prerelease；Release 已存在时用 `gh release upload --clobber` 覆盖 | GitHub Release |
+| `linux`（矩阵 `x64` / `arm64`，`_build-linux.yml`） | x64：`ubuntu-latest`；arm64：`ubuntu-24.04-arm`（原生，不走 QEMU） | `docker run debian:10` 在**目标架构的原生容器**里跑 `tools/build_linux_glibc228.sh`：Debian 10 apt 源切 `archive.debian.org`、CMake 3.25.3 官方二进制、源码编译 SDL2 2.30.11 + SDL2_ttf 2.22.0、`readelf -V` 校验 GLIBC ≤ 2.28、打包带 `$ORIGIN/lib` rpath | `daytona-recomp-linux-x86_64.tar.gz`、`daytona-recomp-linux-aarch64.tar.gz` |
+| `android`（`_build-android.yml`） | `ubuntu-latest` | JDK 17 + Android SDK（`platforms;android-34`、`build-tools;34.0.0`）+ NDK r27c → `tools/build_sdl_android.sh` → `tools/build_android.sh`（`libmain.so` + Gradle `assembleDebug`） | `Daytona-android-arm64-debug.apk` |
+| `ios`（`_build-ios.yml`） | `macos-latest` | Xcode + `tools/build_sdl_ios.sh`（含 UIScene 生命周期补丁）→ `tools/build_ios.sh`（不签名） | `Daytona-ios-unsigned.ipa` |
+| `release` | `ubuntu-latest`，仅 `v*` tag | 下载全部 artifact，生成 `SHA256SUMS.txt`，`gh release create` 发布；**默认一律 `--prerelease`**（见下文） | GitHub Release |
 
 ## 触发与版本号
 
-- push 到 `main` / `master` 或手动 `workflow_dispatch`：只构建并上传 artifact，不发布。
-- 推送 `v*` tag：构建 + 发布 Release。tag `v0.2.0-rc1` 的版本名是 `0.2.0-rc1`（去掉前导 `v`）：
+- push 到 `main` / `master` 或手动 `workflow_dispatch`：只构建并上传 artifact，**不发布**。
+- 只有手动推送 `v*` tag 才发 Release（推 main 永远不会自动发版）。
+- **成熟前只发 pre-release**：`release` job 默认总是带 `--prerelease`。等要发正式版时，在仓库
+  Variables 里设 `DAYTONA_STABLE_RELEASE=true`，之后 tag 的 Release 才是正式版。tag 名建议
+  用 `v0.2.0-pre.1` 这类形式。
+- tag `v0.2.0-pre.1` 的版本名是 `0.2.0-pre.1`（去掉前导 `v`）：
   - Android：`versionName` 取 tag，`versionCode` 取 `git rev-list --count HEAD`；
   - iOS：`CFBundleShortVersionString` / `CFBundleVersion` 取 tag（经 `-DDAYTONA_VERSION`）；
-  - 非 tag 构建：Android `versionName = 0.0.0-<sha7>`，iOS 用 `CMakeLists.txt` 的默认版本。
+  - 非 tag 构建（如试编）：Android `versionName = 0.0.0-<sha7>`，iOS 同样用 `0.0.0-<sha7>`。
 - 版本名以 tag 为唯一来源，不读 `CMakeLists.txt` 里的 `project(... VERSION)`。
+
+## Test build：单平台试编 → bashupload.app
+
+改完代码想立刻在设备上试，又不想打 tag 发 Release 时用
+`.github/workflows/dev-build.yml`（Actions 页面里的 **Test build (one platform ->
+bashupload.app)**，只能手动触发）：
+
+1. Actions → Test build → **Run workflow**；
+2. 在分支下拉里选要测的分支（`workflow_dispatch` 的 ref；测未合并的改动要先 push 分支）；
+3. `platform` 选一个：`android` / `ios` / `linux-x64` / `linux-arm64`；
+4. 运行结束后打开 run 页面的 **Summary**，里面有一条 bashupload.app 链接（job 日志里也有）。
+
+行为：
+
+- 只跑 `deps` 和所选平台的 build job，其余平台跳过；产物仍然会作为 Actions artifact 保留；
+- `upload` job 用 `curl -T` 把产物传到 `https://bashupload.app/`，带
+  `X-Expiration-Seconds: 86400`（24 小时内可重复下载，过期自动删除）；
+- 每次运行都会消耗一次 `deps` 缓存恢复（命中缓存时几秒）和所选平台的构建时间。
 
 ## 仓库配置
 
@@ -37,7 +62,10 @@ Secrets（Settings → Secrets and variables → Actions）：
 
 | Variable | 说明 |
 | --- | --- |
-| `DAYTONA_ARM64_RUNNER` | 设为 `ubuntu-24.04-arm` 时，`linux-arm64` 用 GitHub 原生 arm64 runner（公共仓库免费，快很多）；不设置时在 `ubuntu-latest` 上用 `docker/setup-qemu-action` + `docker run --platform linux/arm64` 模拟，任何仓库都能跑但慢 |
+| `DAYTONA_STABLE_RELEASE` | 设为 `true` 时 `release` job 才发正式版；不设置（或其它值）时所有 tag Release 都是 pre-release。成熟前不要设。 |
+
+arm64 Linux 用 GitHub 托管的原生 `ubuntu-24.04-arm` runner（公共仓库可用），已直接写在
+`ci.yml` 的矩阵里，不需要额外变量。之前如果设置过 `DAYTONA_ARM64_RUNNER` 变量，可以删掉。
 
 `release` job 用 `GITHUB_TOKEN` 创建 Release（job 级 `permissions: contents: write`）。如果仓库
 把默认 token 权限限制为只读，需要在 Settings → Actions → General 里允许 workflow 写权限。
@@ -117,5 +145,5 @@ bash tools/build_ios.sh --pcrecomp "$PWD/pcrecomp" --sdl-dir "$PWD/build/ios-dep
 - 移动端产物未签名：iOS `.ipa` 用 TrollStore / AltStore / Sideloadly 侧载；Android 是 debug APK。
 - 真机行为（Android SAF 导入、虚拟按键与布局编辑器、iOS “文件”App 导入与触摸、手柄热插拔）
   无法由 CI 替代，仍需真机验证。
-- 本 workflow 尚未在 GitHub Actions 上实跑过：第一次 push 后要留意 `ios` job 的 Xcode 命令行
-  参数与 `android` job 的 Gradle wrapper 下载，这是本地无法验证的两处。
+- 首次实跑暴露并修复的两处：`android-actions/setup-android` 的 `packages` 必须是空格分隔的
+  单行字符串；iOS 的 `MACOSX_BUNDLE` 目标安装规则必须带 `BUNDLE DESTINATION`。

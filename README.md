@@ -117,8 +117,13 @@ docker run --rm -v "$PWD":/work -v /path/to/pcrecomp:/pcrecomp debian:10 \
 ### CI 与发布
 
 `.github/workflows/ci.yml` 在 GitHub Actions 上构建四个平台：Linux x64 / arm64（Debian 10
-容器，glibc 2.28）、Android arm64、iOS arm64（不签名），并在推送 `v*` tag 时把
-tar.gz / APK / ipa 和 `SHA256SUMS.txt` 发到 GitHub Release。
+容器，glibc 2.28；arm64 用原生 `ubuntu-24.04-arm` runner）、Android arm64、iOS arm64
+（不签名）。push `main` 只构建不发布；手动推 `v*` tag 才发 GitHub Release，且成熟前一律标
+pre-release（设仓库变量 `DAYTONA_STABLE_RELEASE=true` 才发正式版）。
+
+临时试一个平台用 **Test build** workflow（`.github/workflows/dev-build.yml`，手动触发）：
+选 `android` / `ios` / `linux-x64` / `linux-arm64` 之一，只编该平台，产物上传到
+bashupload.app（链接 24 小时内可重复下载），不经过 Release。
 
 反编译产物和 pcrecomp 都不是仓库内容：`deps` job 用仓库 secrets（`WEBDAV_URL` /
 `WEBDAV_USER` / `WEBDAV_PASS`）从私有 WebDAV 拉 `gen.tar.gz` 与 `pcrecomp.tar.gz`，
@@ -324,7 +329,7 @@ tools/paths_check.sh                 # 存档落在数据目录 + 全小写安�
 - 完整 8 圈没实跑过；长时间稳定性未验证。
 - 原版 CD 音轨不随包，音乐需要自己准备（或用 `make_test_cd.py` 的占位音轨）。
 - 桌面验证以 Linux x86-64 为主；Debian 10 arm64 包与 Android / iOS 端由 CI 构建
-  （[`docs/CI.md`](docs/CI.md)，本仓库尚未在 Actions 上实跑过），移动端真机行为见
+  （[`docs/CI.md`](docs/CI.md)），移动端真机行为见
   [`docs/BUILD-MOBILE.md`](docs/BUILD-MOBILE.md) 的待验证项。
 - 解锁隐藏车已经写进游戏自己的配置，但"选车界面多出几辆车"这一步还没有截图确认。
 
