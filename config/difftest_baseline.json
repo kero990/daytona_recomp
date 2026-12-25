@@ -1,0 +1,157 @@
+{
+  "pe": "DAYTONA.EXE",
+  "gen": "src/recomp/gen",
+  "renamed_files": 7,
+  "cases_per_function": 20,
+  "seed": 7,
+  "functions_tested": 24,
+  "functions_matched": 24,
+  "cases_matched": 480,
+  "cases_total": 480,
+  "results": [
+    {
+      "va": "0x00405190",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x004052AC",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00405610",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00405620",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00405640",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00405BA0",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00405BE0",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00405F20",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00406F40",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00407230",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00409814",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x0040D149",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x0040EE55",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x0040EE71",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x0040EF6D",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x0040EF89",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x0040F158",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00410291",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00411F00",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00411F10",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00412A30",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00412A60",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00413680",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    },
+    {
+      "va": "0x00413BD0",
+      "ok": true,
+      "matched": 20,
+      "cases": 20
+    }
+  ]
+}

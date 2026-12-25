@@ -1,0 +1,17 @@
+{
+  "$comment": [
+    "What tools/run_lift.py is expected to produce from the pinned release.",
+    "No code here, only counts and hashes: after setup.py lifts your own copy of",
+    "the game, these let it tell you whether you got the same translation this",
+    "project was tested against, or a different one (wrong EXE, different",
+    "pcrecomp version). A mismatch is not fatal - it is a warning, because the",
+    "generated code still has to be checked by running the game.",
+    "run_lift.py writes LF regardless of host, so these hashes hold on Windows too."
+  ],
+  "functions": 2246,
+  "chunks": 6,
+  "generated_bytes": 35925846,
+  "recomp_funcs_h_sha256": "188cd8c757b8100a63259a90a524e68fd61991dcb5a78cdd4a680a04a421ed12",
+  "recomp_dispatch_sha256": "04e56478f52ca635a237a3e85cb8a6466a85239fcb2e4d42261a6a1fd3b8653d",
+  "lift_errors": 0
+}

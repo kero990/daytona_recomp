@@ -1,0 +1,734 @@
+{
+  "toolchain": "pcrecomp",
+  "root": "pcrecomp-main",
+  "pin_method": "sha256 (checkout is not a git repository)",
+  "generated_at_utc": "2026-11-26T01:21:29.334373+00:00",
+  "file_count": 145,
+  "files": [
+    {
+      "path": "LICENSE",
+      "size": 1063,
+      "sha256": "de6601cea3a6bf2d821b6b89f59b9d6e719cc017e530bcb4bbe2fcf7306e6dda"
+    },
+    {
+      "path": "NOTICE",
+      "size": 450,
+      "sha256": "9724859fb6795f675686cb4b769cabcefdd67c181428f3ffe503aa7116db9b2b"
+    },
+    {
+      "path": "README.md",
+      "size": 54496,
+      "sha256": "b2e0a6c91db082fe6246358f5d368d34798bbada0b5b4702cc60b3aea8824b8c"
+    },
+    {
+      "path": "cmake/pcrecomp_gen.cmake",
+      "size": 5192,
+      "sha256": "b7867faebd88979fabb225e15c2ec70a708543f41cf0f8c54a4c0098e2e77a82"
+    },
+    {
+      "path": "runtime/compat/win32_compat.h",
+      "size": 24773,
+      "sha256": "bbc813e51ffa8bb5ce477f7d6090fe40d8ff16190741fcfa72e0c61a6b2f5804"
+    },
+    {
+      "path": "runtime/recomp32/crash_report.c",
+      "size": 3641,
+      "sha256": "773e27a362b28eb8ac34ec348250709be6e04746ba5fad9cabf928cba017cf8e"
+    },
+    {
+      "path": "runtime/recomp32/crash_report.h",
+      "size": 2027,
+      "sha256": "70359fe730cedc508b6eb7dc077012eb503167eece38f126be1bc7c8d8b12594"
+    },
+    {
+      "path": "runtime/recomp32/flags_selftest.c",
+      "size": 3391,
+      "sha256": "18223a9201bb50a982dbcab3e5c7d8d3388e104487690c6e96356f4ddde98290"
+    },
+    {
+      "path": "runtime/recomp32/image_loader.c",
+      "size": 5769,
+      "sha256": "9bd143f8a572d77cb4fe177a7e57523488692d1141b30e0ea2789ba2f5ff4aa9"
+    },
+    {
+      "path": "runtime/recomp32/image_loader.h",
+      "size": 1140,
+      "sha256": "3ac9477078b41417424a38e54116de0769089060040d432d6552295fe7339ccc"
+    },
+    {
+      "path": "runtime/recomp32/main.c",
+      "size": 9689,
+      "sha256": "b5760acfc2bf05b07e8fed36f2eccc186ee486bef69567dda4851e12b2e656bf"
+    },
+    {
+      "path": "runtime/recomp32/mmx_selftest.c",
+      "size": 5711,
+      "sha256": "4b93717ec50c5212b8f4ffdedbc412c1bff49cae6581b73f00bd5b26451fd6bf"
+    },
+    {
+      "path": "runtime/recomp32/recomp_trace.c",
+      "size": 14278,
+      "sha256": "34dcd39df19dccc65124b91bdadf2f89fd6545c796a1c699d91ec6bcb41cad35"
+    },
+    {
+      "path": "runtime/recomp32/recomp_trace.h",
+      "size": 2683,
+      "sha256": "6730dab7810ed114928dbe9b7315c5725ac11df0fca26646edab852a73822d72"
+    },
+    {
+      "path": "runtime/recomp32/recomp_types.h",
+      "size": 71926,
+      "sha256": "43993ebf704ed4053367d5b50f980c870ab9df4a6929b3e05730d8efdcca550f"
+    },
+    {
+      "path": "runtime/recomp32_cpu/cpu.h",
+      "size": 32837,
+      "sha256": "3ece22947823c58b0052c3b1c48edecebd90665419bbeb00381db93a854c7b96"
+    },
+    {
+      "path": "runtime/recomp32_cpu/cpu_selftest.c",
+      "size": 12775,
+      "sha256": "5c50dd33039cd991a4ad8e4d6608349a94468b098f607cecf22edb1fd872cfbc"
+    },
+    {
+      "path": "runtime/win32hle/README.md",
+      "size": 11131,
+      "sha256": "fc4191695b9c5e477a0904e11a6392eed96b229f7073ee81ba4b867e3c60411f"
+    },
+    {
+      "path": "runtime/win32hle/advapi32.c",
+      "size": 12812,
+      "sha256": "bbab0116863a39f0fdd0d3d99c5134d740616c993663465913fcead13a8cf44f"
+    },
+    {
+      "path": "runtime/win32hle/bink.c",
+      "size": 27606,
+      "sha256": "bced3a692ec8c7759942bba77bfb89ce4f53741aded57fe6d6113144feb41d11"
+    },
+    {
+      "path": "runtime/win32hle/build_selftests.sh",
+      "size": 1410,
+      "sha256": "986464cae883dd44b44c6e4133f89ac974216a18a84d736effe4ed3184e01b44"
+    },
+    {
+      "path": "runtime/win32hle/d3d.c",
+      "size": 43283,
+      "sha256": "df1a5e4ddeaddd70841995bafd64889d86e4714b0e80f602577b6418a641eb4f"
+    },
+    {
+      "path": "runtime/win32hle/d3d_gpu.h",
+      "size": 1505,
+      "sha256": "93a647dbc02d2d28dc8540630d15ef80d927c4dfb9ba8d599521ce2db52ca078"
+    },
+    {
+      "path": "runtime/win32hle/d3d_metal.m",
+      "size": 41511,
+      "sha256": "d321df3b3bb4d2d52f1d41c4533ef823aadc2e8d17a4c7005d674714e26d3631"
+    },
+    {
+      "path": "runtime/win32hle/d3d_raster.c",
+      "size": 20907,
+      "sha256": "7ffe6b105731bca5d281abe7cd62c8c8b84aa40ac3f0ffc001a7c65f468eb629"
+    },
+    {
+      "path": "runtime/win32hle/d3d_raster.h",
+      "size": 2495,
+      "sha256": "bdaf0b48b7c509cb443faffd5154174399c2909067cf40efc3ea28e3b09fa635"
+    },
+    {
+      "path": "runtime/win32hle/ddraw.c",
+      "size": 45396,
+      "sha256": "e79bff3c19c8e13bb8cb3c26d9c638fb02063d2789366d6fe9d67a6a4bd4d92d"
+    },
+    {
+      "path": "runtime/win32hle/ddraw_int.h",
+      "size": 2844,
+      "sha256": "c522eecdc7f50b0ae2727c49da4bfa3158e0d4c0d328b38c8c28e220ea9aee9f"
+    },
+    {
+      "path": "runtime/win32hle/ddraw_selftest.c",
+      "size": 5537,
+      "sha256": "08af7810444ec4b85b328824b57c9bade4572bfe683ebbb27e5791f9a78198d8"
+    },
+    {
+      "path": "runtime/win32hle/dinput.c",
+      "size": 19487,
+      "sha256": "cb3dc8e6e4e8076069438291b23a427f94cc93d0ee64d8dd8626324df026faf5"
+    },
+    {
+      "path": "runtime/win32hle/dinput_selftest.c",
+      "size": 5620,
+      "sha256": "89c021c5879ae304df57f1beab0f703cead850cd28e35af8e7213feb3f03c516"
+    },
+    {
+      "path": "runtime/win32hle/disk_selftest.c",
+      "size": 2916,
+      "sha256": "b20a9d5af34f25e41127d2a836610d6d2f116d121ba74f0f774dce4e6281e1ad"
+    },
+    {
+      "path": "runtime/win32hle/dsound.c",
+      "size": 39240,
+      "sha256": "ed00bc8ccb7e6900b83b54edd0517397fbd2382e5050b1a189c58a2cdea9764d"
+    },
+    {
+      "path": "runtime/win32hle/dsound_selftest.c",
+      "size": 7054,
+      "sha256": "29b3e9851007430ad99fe36a66e137310b33c866e33832050323d0121b5cd821"
+    },
+    {
+      "path": "runtime/win32hle/gdi32.c",
+      "size": 6912,
+      "sha256": "a094315b25a0aa640fc308340da8502b644447b2183c0f3e1e15da4d3ee8a7e3"
+    },
+    {
+      "path": "runtime/win32hle/gdi_selftest.c",
+      "size": 5748,
+      "sha256": "c14b33ced791b15f79954ae3e785d0e98d8c1889103a79ffe1cff7e5313721fa"
+    },
+    {
+      "path": "runtime/win32hle/gdidc.c",
+      "size": 49973,
+      "sha256": "b72716040fea00f4a15e0b637310a0e5d045dd42e9a142679a82f6098bd3e605"
+    },
+    {
+      "path": "runtime/win32hle/guest_mem.c",
+      "size": 20354,
+      "sha256": "40fc60df41ddec8cc35dc33e31a90212e095dbbfd669a74f5db70e9fd865f364"
+    },
+    {
+      "path": "runtime/win32hle/hle_path.c",
+      "size": 14431,
+      "sha256": "784d51753dd8a2703616c9aeec6c29de01821a7a9e814198d27346f17524ae58"
+    },
+    {
+      "path": "runtime/win32hle/hle_path_selftest.c",
+      "size": 4635,
+      "sha256": "01def5bbf3397b8152cb1a5dd4d213bfd6a269c262603adecaedc38766cbe298"
+    },
+    {
+      "path": "runtime/win32hle/host.c",
+      "size": 2649,
+      "sha256": "6db87a13dea11571fae6070be5724e8eda03143b82927ca917c7b34807c9f594"
+    },
+    {
+      "path": "runtime/win32hle/host.h",
+      "size": 1596,
+      "sha256": "73d99d5d66b6d06ba9ae39753f64d3a572bdec64c3229dbf917c0923e3165e33"
+    },
+    {
+      "path": "runtime/win32hle/host_lite.c",
+      "size": 19212,
+      "sha256": "913a882f9996d68da50eae3f06f6eb0564dbe935fea299f18a23895adce5136b"
+    },
+    {
+      "path": "runtime/win32hle/host_selftest.c",
+      "size": 9040,
+      "sha256": "e78b576b3e9ee25d59fe874942f99b226903666b6d10d61679d0fdf470c9ff2e"
+    },
+    {
+      "path": "runtime/win32hle/kernel32.c",
+      "size": 33230,
+      "sha256": "bb5c48036880568dfa5689b2db4bc06bdf5c0b9b753acec4d8b0b9f835fbfff1"
+    },
+    {
+      "path": "runtime/win32hle/kernel32_crt.c",
+      "size": 27266,
+      "sha256": "7e43e9cfdf9fe96f52bff23e5cb8cfd60cf6154eaad66291f48a0164088e0294"
+    },
+    {
+      "path": "runtime/win32hle/kernel32_ext.c",
+      "size": 40475,
+      "sha256": "a27d57ba5e1e38bddc3d0aa11c7a2ebc0973e7bf5c36129e4375d91a6a54b4d6"
+    },
+    {
+      "path": "runtime/win32hle/kernel32_ext_selftest.c",
+      "size": 7958,
+      "sha256": "a3c521d8b60931628bd63ff21ec70ddd6501246971a8363f4c74d24e6aabfb9d"
+    },
+    {
+      "path": "runtime/win32hle/lz32.c",
+      "size": 4849,
+      "sha256": "f18852ff91c86a4bdca9290abef3f964ffa98df1be001636b77150b9b731e0ee"
+    },
+    {
+      "path": "runtime/win32hle/lz32_selftest.c",
+      "size": 1335,
+      "sha256": "27e3b5a87a84c59e4ce9f5c44918ad1d621924e80424c3f28973ac2d6b2009ed"
+    },
+    {
+      "path": "runtime/win32hle/module.c",
+      "size": 13317,
+      "sha256": "dc2e5b874a9d5957b07739590dd3ebd1a6caf71c9320a22fac22a1990af25ea8"
+    },
+    {
+      "path": "runtime/win32hle/mss.c",
+      "size": 13034,
+      "sha256": "3bc4d3883c554631a2c4c9ba98f266f4f152ed4d48980bcabb0a0fa86186ee08"
+    },
+    {
+      "path": "runtime/win32hle/ole32.c",
+      "size": 11238,
+      "sha256": "c05343efd6280c0291c87c29bedd26e5e762e94f6513ea7fcc192914b7df5faa"
+    },
+    {
+      "path": "runtime/win32hle/pe_format.h",
+      "size": 2740,
+      "sha256": "81b7a434e2c107ccaea6e1befd6b957f63a997672de2007e44ca034b494963eb"
+    },
+    {
+      "path": "runtime/win32hle/pe_loader.c",
+      "size": 6739,
+      "sha256": "2fc940272028ab3576ef68bb647ac3124c68345f7efd56adeccc950fb59bf679"
+    },
+    {
+      "path": "runtime/win32hle/pe_loader.h",
+      "size": 1804,
+      "sha256": "63be48620966ddb9102b9e77f1ba3e8844dc16b164b9da15552edd5e10cc375b"
+    },
+    {
+      "path": "runtime/win32hle/pe_loader_selftest.c",
+      "size": 6226,
+      "sha256": "f9ef865700836fdc10f8b7c084370ae23a07e0d30c73741e0f49ab25a5306515"
+    },
+    {
+      "path": "runtime/win32hle/present.c",
+      "size": 4483,
+      "sha256": "fcdb06ee2e072ac7a889ff1be55207e3b15644ad3a1620ec855d2822e60fc747"
+    },
+    {
+      "path": "runtime/win32hle/present_selftest.c",
+      "size": 2321,
+      "sha256": "229242297863d1a3e32d9aaa86dcbfe8d64d6978cad6e5ce8fcd8990c1ac6e51"
+    },
+    {
+      "path": "runtime/win32hle/pump_selftest.c",
+      "size": 2436,
+      "sha256": "d98e371b44c44fa569aa82832963afa0f600e28bfd5324ffa3c6bfda1d247efd"
+    },
+    {
+      "path": "runtime/win32hle/screen.c",
+      "size": 51207,
+      "sha256": "d6188588f84b8cb0edfd26c4d8cbfc005bbb9e8ca6f6e11ade0236394d2033fb"
+    },
+    {
+      "path": "runtime/win32hle/storage.c",
+      "size": 29524,
+      "sha256": "8a1576b5f01015111e63d1a3f4609d4babd6ae84aeff1445824bdd53c6370d9d"
+    },
+    {
+      "path": "runtime/win32hle/storage_selftest.c",
+      "size": 3893,
+      "sha256": "b76bf060cdf037ecc78e925aa41b58684cd631a9d23eaba31e07c9e7d559c006"
+    },
+    {
+      "path": "runtime/win32hle/user32.c",
+      "size": 126792,
+      "sha256": "3fbe903386050764bc96de3cee4f82d2a5d83ade5626d430f4ea42b25fe2b77c"
+    },
+    {
+      "path": "runtime/win32hle/win32hle.h",
+      "size": 28535,
+      "sha256": "c66d4de7121cda10fdd4dd6005883e03d469ba6b88cdc31e797d3808578571b3"
+    },
+    {
+      "path": "runtime/win32hle/win32hle_selftest.c",
+      "size": 9025,
+      "sha256": "c6bd6938641ef14e84adce07ce086a6a20a3197fbc15cee1df5fcc19aac553a9"
+    },
+    {
+      "path": "runtime/win32hle/winmm.c",
+      "size": 15927,
+      "sha256": "a1b07fa340e909a393e29f11b4190724e91e333f86dbca99e3dc365021e36597"
+    },
+    {
+      "path": "runtime/win32hle/wsock32.c",
+      "size": 19566,
+      "sha256": "18f888bd279af0ffb5c4027665b422b7992175bfef5bf4db04e4ae97583a8d2f"
+    },
+    {
+      "path": "runtime/win32hle/zorder_selftest.c",
+      "size": 5171,
+      "sha256": "d2140e4e453df0037ef1f9ca3d208581f853b3d01e260004a72f43873ca52f33"
+    },
+    {
+      "path": "templates/.gitignore.template",
+      "size": 421,
+      "sha256": "fe2e2a087e350e49d503dee492a4e09644164f1893cf7caa7280488ac816bb45"
+    },
+    {
+      "path": "templates/CMakeLists.txt.template",
+      "size": 6105,
+      "sha256": "cdd3d9c6b84990276b360ebb0de143284596cee248e0867f3fd7ec40bdc7d3cf"
+    },
+    {
+      "path": "tools/classify/classify_functions.py",
+      "size": 19751,
+      "sha256": "be6a643a56a02995379cf4cc51e31a54fc51171310d42f861e2d1fde54d6bfdf"
+    },
+    {
+      "path": "tools/classify/combined_classify.py",
+      "size": 24410,
+      "sha256": "6c455688da7aa8f1d245eada62c23aae7eca471a4ea4be09558dfa23134e627b"
+    },
+    {
+      "path": "tools/classify/deep_classify.py",
+      "size": 10788,
+      "sha256": "27fac9e644ccdf4ad1aed8005e8330e7cdf22187ebe7558e7eedbaaec1070318"
+    },
+    {
+      "path": "tools/classify/resolve_stubs.py",
+      "size": 8568,
+      "sha256": "869e220738ee83813c7e826277ffc6e843b3fc7328c75b80ce47944563afe88f"
+    },
+    {
+      "path": "tools/cpp/cross_mangler.py",
+      "size": 4849,
+      "sha256": "5b0cb665175efbd42cb76db39a4c69f56e2af0545fdfc6815bf5ed03a5c5a8f5"
+    },
+    {
+      "path": "tools/cpp/mac_unmangler.py",
+      "size": 11034,
+      "sha256": "535de780f793602f1ae1077bf6b7a0e9149b4723c16f2e1ccadc331878137cee"
+    },
+    {
+      "path": "tools/cpp/msvc_mangler.py",
+      "size": 3182,
+      "sha256": "2a0b7125981d159994f98308ce4e28659651dc57cb438e3205133d913094cc3b"
+    },
+    {
+      "path": "tools/cpp/parse_vtables.js",
+      "size": 2422,
+      "sha256": "d64e24a3164b8a78d7eda95586b80e70ec1284ffb32cef098c2d73a8237cd1e0"
+    },
+    {
+      "path": "tools/cpp/rtti.py",
+      "size": 18736,
+      "sha256": "4f79d01821a6b42d930fa95b4c03651436f52ab44f58817800252bd71219c5c1"
+    },
+    {
+      "path": "tools/cpp/vtable_scan.py",
+      "size": 12554,
+      "sha256": "1ea0b6086c7c998889b4b198bad80a2ff81003cba8edb642511cce09cf43f22c"
+    },
+    {
+      "path": "tools/disasm/__init__.py",
+      "size": 45,
+      "sha256": "494e96fa1bd74a18e1bfeaf74b5763c971027cee61ef3f8a01d3e1ec01d6598d"
+    },
+    {
+      "path": "tools/disasm/analyze.py",
+      "size": 17148,
+      "sha256": "b44e56f15971e0a8a452b43686aff0910548563e5978ff67bd0479b27dea8f5e"
+    },
+    {
+      "path": "tools/disasm/callgraph.py",
+      "size": 7189,
+      "sha256": "dc1a0ebb6d4a6c447799e1998e0744537a67ac94f81fa0a3240b0e2277069f5d"
+    },
+    {
+      "path": "tools/disasm/decode16.py",
+      "size": 49231,
+      "sha256": "32e768f0c2d4ee691260670569b3108ac03c21cb1d319bdd6c0e9a50a25b3cac"
+    },
+    {
+      "path": "tools/disasm/disasm32.py",
+      "size": 116164,
+      "sha256": "55e96b0d8d6ee628db001f7ca81cb145937b82b4e10a1921833eb341328f8082"
+    },
+    {
+      "path": "tools/disasm/disasm64.py",
+      "size": 25759,
+      "sha256": "2fb37374526bf70c85e130dbffe04efaae8900786509bfe57e0d7df41a6c26c2"
+    },
+    {
+      "path": "tools/disasm/fpu_decode.py",
+      "size": 9796,
+      "sha256": "8faceb9f46ba9ca10d836014427c725bc056f59d412555f2b65865519c41689d"
+    },
+    {
+      "path": "tools/disasm/largemodel16.py",
+      "size": 4228,
+      "sha256": "63e494d2d821b6361a734df766ae6f80ce0f7147e7fdec953ad2d11876d4e719"
+    },
+    {
+      "path": "tools/disasm/score_recovery.py",
+      "size": 16701,
+      "sha256": "752ae36696afe2380db0aa38bd3277720e675c7efd0535069e2b1984cd301124"
+    },
+    {
+      "path": "tools/disasm/seed_from_log.py",
+      "size": 11244,
+      "sha256": "03f2795c43b913ad26d07b759d874384cc70b81f2cffa974d6effab4f42b047b"
+    },
+    {
+      "path": "tools/disasm/test_analyze.py",
+      "size": 1698,
+      "sha256": "039b927cd0e607c7f874f868750084961865d23d1662bd160ec4ce643eec957b"
+    },
+    {
+      "path": "tools/disasm/test_decode16_use32.py",
+      "size": 1042,
+      "sha256": "6e2f6b13e95438387dbac52610590a7808afdf5a9183563975bd4a58ee494f32"
+    },
+    {
+      "path": "tools/lift/__init__.py",
+      "size": 43,
+      "sha256": "9c6ec1a46b475b2b3540a61486f978b52f37847dac89d437daa0bf1c0e811f7b"
+    },
+    {
+      "path": "tools/lift/codeblob16.py",
+      "size": 4220,
+      "sha256": "6cd1664e795f9d3218cb23d66d07c5eb02bb217a56bb165e8e11faec26707470"
+    },
+    {
+      "path": "tools/lift/difftest.py",
+      "size": 90283,
+      "sha256": "a5469c8f8cf1b9b9e5956feee00ff04efaae853d0425c9746e523c7fe658ce91"
+    },
+    {
+      "path": "tools/lift/difftest16.py",
+      "size": 17472,
+      "sha256": "b22a6b709cbb308a00484477dc6d251d8f9b9b8cef9b28be601bdd20f46231fb"
+    },
+    {
+      "path": "tools/lift/difftest64.asm",
+      "size": 7965,
+      "sha256": "e72b1cdc23a31d28f1828d942d3db4ed73bec487447e8687920f750fcbd5b224"
+    },
+    {
+      "path": "tools/lift/difftest64.py",
+      "size": 28036,
+      "sha256": "0496b918ad63337d31de40ea4c3cbde6f0043e98369a203383bb3b39b6a79423"
+    },
+    {
+      "path": "tools/lift/drive32.py",
+      "size": 11059,
+      "sha256": "fe31ae0795807980ce98652d0c3c483cc2de54e6b8fada2a48ebf4fe8602a960"
+    },
+    {
+      "path": "tools/lift/eh32.py",
+      "size": 8734,
+      "sha256": "df4b7715ec8375365ce1b4b3e17fd15df2814a2c575426037ff43706d8f7a0a0"
+    },
+    {
+      "path": "tools/lift/generate.py",
+      "size": 63640,
+      "sha256": "d752d0da392c97764e011e39a998cfeb71972f49ebd7736cf4054d83afb5ea6c"
+    },
+    {
+      "path": "tools/lift/generate64.py",
+      "size": 28008,
+      "sha256": "855539343a633f13dcfe8ef980c6090e5e3b67b657fbd06c53aee072bb8e21af"
+    },
+    {
+      "path": "tools/lift/lift16.py",
+      "size": 91046,
+      "sha256": "44e4c5af1d8fb6e58a27d192451411adb5252aa23b91296d87b304092d294f9d"
+    },
+    {
+      "path": "tools/lift/lift32.py",
+      "size": 139793,
+      "sha256": "61cad7e0936d61043908616915ad632d32c37704d672165c91c756597f4b54cd"
+    },
+    {
+      "path": "tools/lift/lift32_cpu.py",
+      "size": 94149,
+      "sha256": "45a292abe090aea4d67db1a0e84bb0bb78a4921f9a0d4334bf81107bb2f4a5f0"
+    },
+    {
+      "path": "tools/lift/lift32_sse.py",
+      "size": 16091,
+      "sha256": "8b119f88689d3c518616ac696c959964449ee1cb776bca0393d193ab943069f1"
+    },
+    {
+      "path": "tools/lift/lift64_cpu.py",
+      "size": 83142,
+      "sha256": "7e031029c0e774751ebea742f3a48abb51247a9c1556550a4f6249cb539b14b7"
+    },
+    {
+      "path": "tools/lift/msvceh_probe/.gitignore",
+      "size": 6,
+      "sha256": "61f65dd9598c7421870bf4918332637f83f34abe1f9fc7cc095852ef7a1b44f7"
+    },
+    {
+      "path": "tools/lift/msvceh_probe/ehprobe.cpp",
+      "size": 1948,
+      "sha256": "afaa4d6b76bfdd54ecf262be94f1586d69365b2fe46ad5c21a9d25724e36722d"
+    },
+    {
+      "path": "tools/lift/msvceh_probe/host.c",
+      "size": 1336,
+      "sha256": "c281052ba8747d21b3797cb061eb29d5117fe53c196993573ab6b69b5c68589c"
+    },
+    {
+      "path": "tools/lift/msvceh_probe/lift.py",
+      "size": 15431,
+      "sha256": "22da881ebbabb0ec413014b7008c4f05603b4c5ae3874ddc7805c4d74a79674a"
+    },
+    {
+      "path": "tools/lift/msvceh_probe/run.cmd",
+      "size": 1593,
+      "sha256": "94c9203438b9d1a8f1ca294d2f6234d2dd77ca971c61895a926bb06fca7d7d5c"
+    },
+    {
+      "path": "tools/lift/name_lift.py",
+      "size": 21632,
+      "sha256": "e89595793412daac358690cd9248c5c2ede84b39d36d2c5fa546853b41f87fc7"
+    },
+    {
+      "path": "tools/lift/ne_lift.py",
+      "size": 73993,
+      "sha256": "217dc24e5d061462c5599d141ea703c38b01e71a66a711bed23114db7b8a3070"
+    },
+    {
+      "path": "tools/lift/recover.py",
+      "size": 12987,
+      "sha256": "1d5116c7514857dd0cc0575a464e8960d6b2f8e0f7e99f7f8d1b74d0759b3687"
+    },
+    {
+      "path": "tools/lift/sse_selftest.py",
+      "size": 9594,
+      "sha256": "883814e4e2bc93d778661fd7efc0c81f7b296686d949f19493ad373568fab4ff"
+    },
+    {
+      "path": "tools/lift/test_addr32_16.py",
+      "size": 4046,
+      "sha256": "d321ae16f2c566f23247bd2a7cb3aa67b000c9dbe88ba5e93f9552e8c29bc7f7"
+    },
+    {
+      "path": "tools/lift/test_bswap.py",
+      "size": 1969,
+      "sha256": "f869cce02b0347cd17dd0465e929e6b5756681a2fccd7b812d62f7a823c7c9d6"
+    },
+    {
+      "path": "tools/lift/test_computed_ret.py",
+      "size": 2757,
+      "sha256": "e8ca2c03cea30ae0388d063243c4abf7c0fd75abc286cfbf9222987471f065ee"
+    },
+    {
+      "path": "tools/lift/test_dos_hooks.py",
+      "size": 3229,
+      "sha256": "43b11203ef5742d45b97619f146242b3871f62a1988b75c92d3be8ed0391e6c6"
+    },
+    {
+      "path": "tools/lift/test_finit.py",
+      "size": 874,
+      "sha256": "fec99fd3e95dbadfdf4fff6a92eb030b2610308e01fa4cacca5083b886c57066"
+    },
+    {
+      "path": "tools/lift/test_fpu_operands.py",
+      "size": 2217,
+      "sha256": "b80a1f2798b8211e45c216fa12760b34d96c882e1180be2ce0046cb0cbb6261e"
+    },
+    {
+      "path": "tools/lift/test_lift16_div.py",
+      "size": 5909,
+      "sha256": "41e9af733235fc3e85b0e0d40d677600fe01a6ff26f48e08242b4e1a1a1e175e"
+    },
+    {
+      "path": "tools/lift/test_loop_exits.py",
+      "size": 2016,
+      "sha256": "1ecff035b485755adb524c0f1aabe323945ca80fd21fd0e76f16d283697c6964"
+    },
+    {
+      "path": "tools/lift/test_loopcc.py",
+      "size": 1947,
+      "sha256": "cc616e9f7910e77e7c334f06e46bca5ea95bcd534a5a627f754948febbf1031d"
+    },
+    {
+      "path": "tools/lift/test_nontemporal.py",
+      "size": 1449,
+      "sha256": "65770856eb77263fc122c979409dc45d192db7ea466c216a65660adfed5f41dd"
+    },
+    {
+      "path": "tools/lift/test_repz_ret.py",
+      "size": 2249,
+      "sha256": "9f40f40f7897d43555f367c8d7cb22b1a437ad5a39da94183e5cfd03efe36c30"
+    },
+    {
+      "path": "tools/lift/test_sar_narrow.py",
+      "size": 3328,
+      "sha256": "a41593a378c81ccfe046495bff366f46f8f5ccdff2fccd520d0d36496198becc"
+    },
+    {
+      "path": "tools/lift/translator.py",
+      "size": 10509,
+      "sha256": "28b208d228ca8f6d8c71fe2b0775023052d8da7397de8263365511e6364c9043"
+    },
+    {
+      "path": "tools/pe/__init__.py",
+      "size": 41,
+      "sha256": "ef37e44e0ad36b512aceab3721ee1e322e06dbffbc7aa111d13c88c40c179ee4"
+    },
+    {
+      "path": "tools/pe/analyze_sections.py",
+      "size": 7705,
+      "sha256": "ec2d322465f3b5b05df58d5f75e90e7d5be6f25477162fbbcc9a9905f06fc080"
+    },
+    {
+      "path": "tools/pe/catalog.py",
+      "size": 14768,
+      "sha256": "2d5fd57dca7f36ac5c2eb24b70ca3e786b70a6a5d90686b3f104ba4408e1f6a3"
+    },
+    {
+      "path": "tools/pe/debug_symbols.py",
+      "size": 13254,
+      "sha256": "6c7533c7b1aa3a35027f4000c4d20571184effd851e8f94e038fcdff33c7acbe"
+    },
+    {
+      "path": "tools/pe/delay_imports.py",
+      "size": 4949,
+      "sha256": "c9a691c108a09719c9e04b10cd91c4028ccdbb1e38f2bebae1388a09afc6d393"
+    },
+    {
+      "path": "tools/pe/extract_imports.py",
+      "size": 6654,
+      "sha256": "9fc14d22daa775e6f6ae3181977c35b58ffbad8db4e9ea665d15f0925412e022"
+    },
+    {
+      "path": "tools/pe/map_names.py",
+      "size": 21026,
+      "sha256": "99c717c0a31f258ce057828b68efd570c2916e53824ed6d7bd41ac96c291fe07"
+    },
+    {
+      "path": "tools/pe/merge_names.py",
+      "size": 10692,
+      "sha256": "ef5a5bc58ea401f08fa1255e9467e39987353bb9b06589358144f44b70ebf5b7"
+    },
+    {
+      "path": "tools/pe/pdb2_ref.py",
+      "size": 7462,
+      "sha256": "0af2561da80eae90d02d05cfb9025d93c8448ce6b217dbbed95953ec6269a28f"
+    },
+    {
+      "path": "tools/pe/pdb_ref.py",
+      "size": 8088,
+      "sha256": "ae05aff20b38f78cb1611c79f09647441344504c3b75567f59d0a2ee8b585abe"
+    },
+    {
+      "path": "tools/pe/pe_analyze.py",
+      "size": 30138,
+      "sha256": "5173eccf36309925c7f75385e73f295023baf2dfacb8f040dfbad362a451e8c9"
+    },
+    {
+      "path": "tools/pe/rebase.py",
+      "size": 6105,
+      "sha256": "d1d21d2573e5a5b4868f26bf1cb1de54566780777f8633ea6c9c87ffda969496"
+    },
+    {
+      "path": "tools/pe/rsrc.py",
+      "size": 8485,
+      "sha256": "1ef8e5af042a57ec318046d4e80dec260d06a00d00323b8f5854610e4729663d"
+    },
+    {
+      "path": "tools/pe/stdcall_argc.py",
+      "size": 28795,
+      "sha256": "f7dcb0a727705966d5d6cbabb9f59e1b82aad7e0c4976d35db674a1feb91ebb9"
+    },
+    {
+      "path": "tools/pe/vb6.py",
+      "size": 8557,
+      "sha256": "a54c3cda3473a6e9d58d399958ec4478c974a7296a0ca5a1533a1ffbd833c60e"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "$comment": [
+    "Fingerprints of the retail release this port is built against. This file",
+    "holds no game content: only sizes and hashes, used to refuse the wrong",
+    "version (or a corrupt copy) before the lift runs, and to name the exact",
+    "build the recompiled code is known to match.",
+    "Check with: python3 tools/setup.py --check-only"
+  ],
+  "title": "Daytona USA (SEGA PC, 1996)",
+  "release": "USA retail, DAYTONA.EXE dated 1996-11-05",
+  "files": [
+    {
+      "name": "DAYTONA.EXE",
+      "kind": "exe",
+      "size": 729600,
+      "sha256": "3a4604a46462d30ebdc7bd8cf041d2330946a7ccbfeb739c272418f192c6f8ca",
+      "md5": "f35c38edf06ecd68535db0d5d68125a1",
+      "pe": {
+        "type": "PE32",
+        "machine": "i386",
+        "image_base": 4194304,
+        "entry_point": 4590960,
+        "imports": 149,
+        "sections": 6,
+        "linker": "3.10",
+        "timestamp": 846130573
+      },
+      "lift": {
+        "module_functions": 2165,
+        "total_functions": 2246,
+        "instructions": 322239,
+        "coverage_percent": 95.7
+      }
+    },
+    {
+      "name": "RES_USA.DLL",
+      "kind": "resource_dll",
+      "size": 140800,
+      "sha256": "b6cedd48a0dea5f65370191016bdc7169a3448aad464593558c9fd26aa37940a",
+      "md5": "5a42283de6af92abb0dee67dbf5095b5",
+      "pe": {
+        "type": "PE32",
+        "machine": "i386",
+        "image_base": 268435456,
+        "entry_point": 268439904,
+        "imports": 41,
+        "exports": 0,
+        "linker": "3.10",
+        "timestamp": 845632159
+      },
+      "lift": {
+        "note": "resource-only image; the lift still walks its few code stubs"
+      }
+    }
+  ],
+  "expected_but_not_verified": [
+    {
+      "name": "DAYTONA.INI",
+      "why": "the game's own input/keyboard configuration; the port reads the key bindings from it"
+    },
+    {
+      "name": "DAYTONA.DAT",
+      "why": "configuration data shipped with the install"
+    }
+  ]
+}

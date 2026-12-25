@@ -1,0 +1,196 @@
+# 移动端（Android / iOS）
+
+同一份静态重编译结果（`src/` + `vendor/win32hle/` + `src/recomp/gen/`）可以编成
+Android 与 iOS 的 app。移动端安装包里**不含任何游戏数据**：首次启动时由用户导入
+自己合法持有的 `DAYTONA.EXE`、`RES_USA.DLL` 和旁边全部数据文件。
+
+> 目前阶段：CMake、构建脚本、Android / iOS 平台壳、原生导入页与虚拟按键均已落地，并由
+> `.github/workflows/ci.yml` 在 CI 中构建（Android 在 `ubuntu-latest`、iOS 在 `macos-latest`，
+> 配置见 [`docs/CI.md`](CI.md)）。真机安装、首次导入和触控行为仍需在设备上验证。
+
+## 平台范围
+
+| 平台 | 状态 | 入口 |
+| --- | --- | --- |
+| Linux x86-64 / arm64 | 已验证（桌面） | `src/main.c` 普通 `main()` |
+| Android arm64-v8a | 壳、导入器、虚拟按键已写；CI 构建 APK；待真机 | `SDLActivity` → `libmain.so` 的 `SDL_main` |
+| iOS arm64 | 壳、导入页、虚拟按键已写；CI 构建 unsigned ipa；待真机 | SDL 的 UIKit `main()` → `SDL_main` |
+| Windows 原生 | 不提供（沿用原版 EXE 或 WSL2 跑 Linux 版） | — |
+
+移动端共同点：
+
+- 编译期默认 `DAYTONA_BASED_MEMORY=OFF`：Android 的 39 位用户地址空间、iOS 都放不下
+  固定的 16 TiB guest 映射，改由宿主在运行期选基址（语义不变），如需固定基址可显式
+  `-DDAYTONA_BASED_MEMORY=ON`。
+- `src/main.c` 经 `<SDL2/SDL_main.h>` 把入口改名为 `SDL_main`；SDL2 提供平台 `main()`。
+- 存档/设置目录取平台默认根（Android：应用外部文件目录；iOS：`Documents/`），
+  win32hle 的 overlay 把游戏对 `DAYTONA.DAT` 和 `DAYTONA.INI` 的写入改道到
+  `<根>/daytona_recomp/`，读取时先 overlay 再回落安装目录。
+- 文件匹配沿用 Windows 的大小写不敏感规则（`daytona_path_ci` + win32hle 逐组件匹配）。
+
+## 输入：键位表、手柄、虚拟按键
+
+所有来源汇聚到 `src/input_bridge.c`：
+
+```
+DAYTONA.INI [Input] 的键位（overlay 优先）
+        ▲
+        │ 动作位 DAYTONA_ACT_*（LEFT/RIGHT/UP/DOWN/ACCEL/BREAK/V1–V4）
+   ┌────┴─────┬──────────────┐
+ 手柄(SDL)  虚拟按键       脚本/遥控
+ src/gamepad.c  Android: TouchPad.java → JNI → touch_pad.c
+                iOS:     daytona_ios_ui.m 的 DaytonaTouchPadView
+```
+
+桥把动作翻译成 `DAYTONA.INI` 里对应的 VK，以 `hle_input_key_state()` 合成按下状态，
+游戏原始的 `GetAsyncKeyState`/窗口消息路径不变，所以改 `DAYTONA.INI` 的键位对三种
+来源都生效（`DAYTONA_PADMAP` 可重排手柄，见 `src/gamepad.c` 头部注释）。
+
+**手柄默认映射（XInput 风格）**
+
+| 手柄 | 动作 |
+| --- | --- |
+| 左摇杆 / 十字键 | 转向与上下（`LEFT`/`RIGHT`/`UP`/`DOWN`） |
+| A 或 RT | 加速 `ACCEL` |
+| B 或 LT | 刹车 `BREAK` |
+| X / Y / LB / RB | V1 / V2 / V3 / V4 |
+| Start 或 Back | 打开宿主设置菜单（等价 F10） |
+
+**虚拟按键默认布局（两平台一致，横屏）**
+
+| 控件 | 位置（屏幕宽高比例） | 说明 |
+| --- | --- | --- |
+| 方向摇杆 | 左下 (0.16, 0.68)，尺寸 0.34 | 八方向，0.28 死区 |
+| GAS | 右下 (0.86, 0.72)，0.24 | `ACCEL` |
+| BRK | 下方 (0.68, 0.83)，0.17 | `BREAK` |
+| V1–V3 / V4 | 右上 (0.70/0.81/0.91, 0.40) 与 (0.91, 0.56) | `V1`–`V4` |
+| MENU | 顶部中间 (0.50, 0.07)，0.10 | 打开宿主设置菜单（F10）；仅 iOS。Android 该位置是布局编辑器齿轮，开菜单目前用手柄 Start/Back 或键盘 |
+
+- Android：`TouchPad.java`（移植自 re3-recomp MIT 实现）支持多点触控、AUTO/ON/OFF
+  模式、齿轮编辑布局并保存到 SharedPreferences。
+- iOS：`platform/ios/daytona_ios_ui.m` 的 `DaytonaTouchPadView` 提供同一套默认布局与
+  MENU 键；只在按到控件的点接管触摸，其余触摸落到 SDL 画面上（游戏内菜单、宿主菜单
+  的鼠标操作仍可用）。多点触控与摇杆/按钮间滑动已接；**固定布局，尚无编辑器与 AUTO
+  隐藏**，待后续迭代。
+
+## Android 构建
+
+需要：macOS/Linux/WSL 任一宿主（编 SDL 与 native 库）+ Android NDK r27c；
+打 APK 另需 JDK 17、Android SDK（`platforms;android-34`、`build-tools;34.0.0`）。
+
+```sh
+# 1. 预编译 SDL2 2.30.11 + freetype + SDL2_ttf -> build/android-deps/prefix
+bash tools/build_sdl_android.sh --ndk "$ANDROID_NDK_HOME" -j2
+
+# 2. native 库 + Gradle APK
+bash tools/build_android.sh --ndk "$ANDROID_NDK_HOME" \
+     --sdl-dir build/android-deps/prefix -j2
+# -> platform/android/app/build/outputs/apk/debug/app-debug.apk
+
+# 只编 libmain.so（不需 JDK / Android SDK）
+bash tools/build_android.sh --native-only
+```
+
+`build_android.sh` 做的事：用 NDK 工具链 `cmake` 出 `libmain.so`；把 `libmain.so`、
+`libSDL2.so`、`libSDL2_ttf.so` 放进 `platform/android/app/src/main/jniLibs/arm64-v8a/`；
+再跑 `./gradlew --no-daemon assembleDebug`。APK 内没有游戏数据。
+
+安装与首次启动：
+
+```sh
+adb install -r platform/android/app/build/outputs/apk/debug/app-debug.apk
+adb logcat -s SDL daytona_recomp DEBUG
+```
+
+- 首次启动没有游戏文件时，`GameImporter.java` 调系统目录选择器（SAF，无需存储权限），
+  选中包含 `DAYTONA.EXE` 与 `RES_USA.DLL` 的文件夹（请连同旁边的 `.BIN`/`.BMP`/`.FNT`/
+  `DAYTONA.INI` 一起放在该目录），后台递归复制到
+  `Android/data/com.daytona.recomp/files/game/`（先写 `game.import` 再改名）。
+- 也可以提前 `adb push` 到该目录；`src/platform.c` 会连同 `game/<子目录>/` 一起查找。
+- 存档与设置写到 `Android/data/com.daytona.recomp/files/daytona_recomp/`。
+- CD 音乐可选：把 WAV 音轨放到游戏目录的 `cdda/`。
+
+## iOS 构建
+
+需要 macOS + Xcode（含 `iphoneos` SDK）、CMake ≥ 3.20、Python 3.10+ 生成的
+`src/recomp/gen/` 与 pcrecomp checkout。**不需要** MoltenVK 或 Vulkan。
+
+```sh
+# 1. 静态 SDL2 2.30.11 + freetype + SDL2_ttf（含 UIScene 生命周期补丁）
+bash tools/build_sdl_ios.sh --prefix "$PWD/build/ios-deps/prefix" -j2
+
+# 2. 配置 + 无签名构建 + 打包 ipa
+bash tools/build_ios.sh --pcrecomp /path/to/pcrecomp \
+     --sdl-dir "$PWD/build/ios-deps/prefix" -j2
+# -> build-ios/Release-iphoneos/daytona_recomp.app
+# -> dist/Daytona-ios-unsigned.ipa (Payload/daytona_recomp.app)
+```
+
+`build_ios.sh` 内部等价于：
+
+```sh
+cmake -S . -B build-ios -G Xcode \
+  -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 \
+  -DPCRECOMP=/path/to/pcrecomp -DDAYTONA_SDL2_DIR="$PWD/build/ios-deps/prefix"
+cmake --build build-ios --config Release -- \
+  -sdk iphoneos -destination 'generic/platform=iOS' \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+```
+
+关键配置：
+
+- `platform/ios/Info.plist.in`：bundle id `com.daytona.recomp`、显示名 **Daytona**、
+  仅横屏、`UIFileSharingEnabled` + `LSSupportsOpeningDocumentsInPlace`（Documents 在
+  “文件”App 与 Finder/iTunes 文件共享里可见）、`UIApplicationSceneManifest`
+  （UIScene 生命周期，Xcode 26 / iOS 26 SDK 强制要求；SDL2 端补丁在
+  `tools/patch_sdl2_ios.py`）。
+- `platform/ios/Assets.xcassets`：本工程自己生成的棋盘旗图标（全套 iPhone/iPad 尺寸 +
+  1024 营销图标，`tools/make_icons.py`），CMake 以 `ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon`
+  交给 Xcode 的 `actool`。
+- `platform/ios/daytona_ios_ui.m`（ARC）：导入引导页、`stderr → Documents/daytona.log`、
+  虚拟按键覆盖层。
+- `CMakeLists.txt`：`IOS` 时 `enable_language(OBJC)`、`MACOSX_BUNDLE` 属性、链接
+  `libSDL2main.a`（静态 SDL2 的 UIKit `main()`）与 `UIKit/Foundation/...` 框架。
+
+安装与首次启动：
+
+1. 用 **TrollStore** 直接装 `dist/Daytona-ios-unsigned.ipa`（TrollStore 在设备上伪签名，
+   无需 Mac/证书），或用 AltStore / Sideloadly 等自签工具；有自己的开发者证书时也可用
+   Xcode 打开 `build-ios` 的工程配置签名。
+2. 首次启动若 `Documents` 里没有可用游戏文件，`src/platform.c` 会调用
+   `daytona_ios_show_import_guide()` 显示原生导入页（“打开‘文件’App” / “重新检查” / “退出”），
+   并显示具体缺失项。
+3. 导入方式（任选）：
+   - iPhone/iPad：“文件”App → 浏览 → 我的 iPhone/iPad → **Daytona** → 拷入全部游戏文件；
+   - macOS：访达 → 设备 → 文件 → Daytona → 拖入；
+   - Windows：iTunes → 设备 → 文件共享 → Daytona。
+4. `Documents/`、`Documents/game/` 或 `Documents/<任意一层子目录>/` 都会被识别，要求：
+   `DAYTONA.EXE`、`RES_USA.DLL`、`DAYTONA.INI`、`COURSE0.BIN` 等数据文件（与桌面版同一份
+   安装目录，整体拷入即可）。拷贝完回到应用点“重新检查”，无需重启。
+5. 存档与设置在 `Documents/daytona_recomp/`（`src/paths.c` + overlay），启动日志在
+   `Documents/daytona.log`。CD 音乐可选：把 WAV 放在游戏目录的 `cdda/`。
+
+## CI 构建与产物
+
+`.github/workflows/ci.yml` 的 `android` / `ios` job 就是上面脚本的自动化版本：
+
+- `android`（`ubuntu-latest`）：JDK 17 + Android SDK 34 + NDK r27c → `build_sdl_android.sh` →
+  `build_android.sh`，产出 `Daytona-android-arm64-debug.apk`（`--native-only` 只编 `libmain.so`）；
+- `ios`（`macos-latest`）：`build_sdl_ios.sh`（静态 SDL2 + UIScene 补丁）→ `build_ios.sh`，
+  产出 `Daytona-ios-unsigned.ipa`。
+
+两个 job 都从 `deps` job 的 Actions cache 恢复 `src/recomp/gen` 与 `pcrecomp`（由
+`tools/ci_deps.py` 从私有 WebDAV 拉取并按 lock 校验），完整配置、WebDAV 目录布局和本地复现
+命令见 [`docs/CI.md`](CI.md)。CI 只构建，不运行游戏、不替代真机验证。
+
+## 已知限制 / 待验证
+
+- iOS 壳、原生导入页、虚拟按键尚未在真机上跑过：CI 只验证到能编出 `.app` / `.ipa`；需在设备上
+  侧载验证（首次导入流程、触摸坐标、横屏、UIScene 生命周期）。
+- Android 壳与虚拟按键自移植后尚未在真机复测；`build_android.sh` 的 NDK/Gradle 路径由 CI
+  构建验证，真机仍需复测 SAF 导入与触控。
+- iOS 虚拟按键为固定布局（无编辑器、无手柄连接时自动隐藏）；Android 的布局编辑器在
+  Java 侧已有。
+- 移动端软键盘/文本输入未接（游戏内改名等场景不受影响）；手柄热插拔每 60 帧轮询一次。
+- 移动包不含任何游戏数据；请勿把游戏文件放进 app/APK 的 bundle 或 `assets/`。

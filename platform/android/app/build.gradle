@@ -1,0 +1,71 @@
+// Android shell (SDL2's android-project layout) for the Daytona
+// recompilation. AGP 8.1.1 comes from the root build.gradle buildscript
+// classpath; `apply plugin` rather than a plugins{} block.
+//
+// The native part is NOT built by Gradle: tools/build_android.sh runs CMake
+// with the NDK toolchain (the exact command that is tested locally / in CI)
+// and stages the results into src/main/jniLibs/arm64-v8a/:
+//
+//   libmain.so       the game + win32hle + recompiled tree (CMakeLists.txt,
+//                    OUTPUT_NAME "main")
+//   libSDL2.so, libSDL2_ttf.so   prebuilt SDL stack (tools/build_sdl_android.sh)
+//
+// Gradle therefore needs only a JDK and the Android SDK (no NDK, no CMake).
+// The APK carries no game data: on first launch GameImporter.java asks the
+// user to pick the folder holding DAYTONA.EXE and copies it
+// into the app's external files directory (see docs/BUILD-MOBILE.md).
+apply plugin: 'com.android.application'
+
+android {
+    namespace "org.libsdl.app"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.daytona.recomp"
+        minSdk 24               // Vulkan 1.0 (libvulkan) is API 24+
+        targetSdk 34
+        // Overridden by CI from the git tag (DAYTONA_VERSION=v0.1.0,
+        // DAYTONA_VERSION_CODE=git commit count) so the installed APK
+        // carries the pre-release tag's number. Defaults match CMakeLists.txt.
+        // NOTE: keep the explicit '=' here. Groovy reads `versionName (expr)`
+        // (no '=') as a method call and Gradle 8 fails with "Value is null".
+        def daytonaVersionCode = System.getenv("DAYTONA_VERSION_CODE")
+        def daytonaVersionName = System.getenv("DAYTONA_VERSION")
+        versionCode = daytonaVersionCode ? daytonaVersionCode.toInteger() : 1
+        versionName = daytonaVersionName ? daytonaVersionName : "0.1.0"
+        ndk {
+            // The guest's 4 GB address space needs a 64-bit host; only arm64
+            // is built (see docs/BUILD-MOBILE.md).
+            abiFilters 'arm64-v8a'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    sourceSets {
+        main {
+            // Staged by tools/build_android.sh, not in the repository:
+            //   src/main/jniLibs/arm64-v8a/  libmain.so, libSDL2.so, libSDL2_ttf.so
+            // No game data is packaged (src/main/assets stays absent).
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+    lint {
+        abortOnError false
+    }
+    // The lifted code is huge (libmain.so ~380 MB, mostly .text).  Store the
+    // native libraries compressed in the APK (extracted on install): the
+    // download drops from ~395 MB to ~75 MB, which matters for release
+    // distribution.  Install footprint is unchanged (the .so is extracted).
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}
+
+dependencies {
+}

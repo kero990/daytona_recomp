@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#3F51B5</color>
+    <color name="colorPrimaryDark">#303F9F</color>
+    <color name="colorAccent">#FF4081</color>
+    <!-- Unused by the launcher now: mipmap-anydpi-v26/ic_launcher.xml is not
+         shipped, so Android uses the legacy PNGs directly. Some launchers
+         paint an adaptive icon's background even when it is declared
+         transparent, which showed up as an unwanted square behind the icon. -->
+    <color name="ic_launcher_background">#00000000</color>
+</resources>

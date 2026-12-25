@@ -1,0 +1,26 @@
+# The build runs on Linux and the lift can run on either platform, so text is
+# LF in the repository and LF in the working tree everywhere. Without this,
+# core.autocrlf on Windows would give the shell scripts CRLF line endings and
+# "#!/usr/bin/env bash\r" stops working.
+* text=auto eol=lf
+
+*.sh    text eol=lf
+*.c     text eol=lf
+*.h     text eol=lf
+*.py    text eol=lf
+*.md    text eol=lf
+*.json  text eol=lf
+*.txt   text eol=lf
+*.cmake text eol=lf
+CMakeLists.txt text eol=lf
+
+# The player's own game files never enter the repository (see .gitignore), but
+# say so anyway for anyone who keeps a copy in a branch or an LFS rule.
+*.exe   binary
+*.dll   binary
+*.BIN   binary
+*.FNT   binary
+*.DAT   binary
+*.wav   binary
+*.raw   binary
+*.png   binary
