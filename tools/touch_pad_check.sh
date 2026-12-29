@@ -49,7 +49,7 @@ void (*hle_screen_poll_hook)(void);
 int (*hle_screen_key_hook)(int sdl_scancode, int down);
 static int g_menu_down, g_menu_up;
 static int test_key_hook(int sc, int down) {
-    if (sc == 44) {
+    if (sc == 67) {
         if (down) g_menu_down++; else g_menu_up++;
     }
     return 0;

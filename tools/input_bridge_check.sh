@@ -146,6 +146,22 @@ int main(void) {
     daytona_input_poll();
     CHECK(!vk_state(0x58), "shared VK released when no action holds it");
 
+    /* 5. runtime rebind (menu Key Bindings) moves held sources to the new VK */
+    unsetenv("DAYTONA_TEST_KEYS");
+    daytona_input_bridge_init();
+    daytona_input_set(DAYTONA_SRC_GAMEPAD, DAYTONA_ACT_ACCEL, 1);
+    daytona_input_poll();
+    CHECK(vk_state(0x58), "ACCEL held on original VK before rebind");
+    daytona_input_set_action_vk(DAYTONA_ACT_ACCEL, 'C');
+    CHECK(daytona_input_action_vk(DAYTONA_ACT_ACCEL) == 'C', "action VK updated");
+    daytona_input_poll();
+    CHECK(!vk_state(0x58) && vk_state('C'), "rebind releases old VK and drives new VK");
+    daytona_input_set(DAYTONA_SRC_GAMEPAD, DAYTONA_ACT_ACCEL, 0);
+    daytona_input_poll();
+    CHECK(!vk_state('C'), "new VK released on action release");
+    daytona_input_set_action_vk(-1, 1);
+    daytona_input_set_action_vk(DAYTONA_ACT_ACCEL, 999);
+
     puts("input_bridge check: OK");
     return 0;
 }

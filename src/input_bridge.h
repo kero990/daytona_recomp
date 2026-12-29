@@ -26,6 +26,11 @@ void daytona_input_clear(int source);
 
 /* Which virtual key an action is bound to (0 if invalid/unbound). */
 int  daytona_input_action_vk(int action);
+
+/* Change an action's VK at runtime (menu key rebinding), so gamepad/touch/script
+ * sources keep driving the action at its new VK. Committed VKs are reconciled on
+ * the next poll, releasing the old one if no held action still wants it. */
+void daytona_input_set_action_vk(int action, int vk);
 int  daytona_input_action_down(int action);
 
 /* Register a source poller (gamepad, touch) called by daytona_input_poll()

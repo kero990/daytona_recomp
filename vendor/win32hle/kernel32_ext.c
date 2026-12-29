@@ -903,8 +903,7 @@ int hle_ini_get_string(const char *file, const char *sec, const char *key, char 
 }
 /* Update the first copy of the key in its section and drop later copies,
  * preserving any NUL padding at the start of the file byte for byte. */
-static void k_WritePrivateProfileStringA(void) {         /* (sec,key,val,file) */
-    const char *sec = ASTR(0), *key = ASTR(1), *val = ASTR(2), *file = ASTR(3);
+static void write_profile_value(const char *sec, const char *key, const char *val, const char *file) {
     if (file && sec && key && *sec && *key) {
         char path[1024];
         hle_host_path_for_write(file, path, sizeof path, 1);
@@ -970,7 +969,17 @@ static void k_WritePrivateProfileStringA(void) {         /* (sec,key,val,file) *
         hle_path_changed();
         ini_drop();
     }
+}
+static void k_WritePrivateProfileStringA(void) {         /* (sec,key,val,file) */
+    write_profile_value(ASTR(0), ASTR(1), ASTR(2), ASTR(3));
     RET(1, 4);
+}
+/* Host-side WritePrivateProfileStringA: same overlay redirect, NUL-safe rewrite
+ * and INI cache flush, for settings written outside guest code (key rebinding). */
+int hle_ini_set_string(const char *file, const char *sec, const char *key, const char *val) {
+    if (!file || !sec || !key || !*sec || !*key) return 0;
+    write_profile_value(sec, key, val ? val : "", file);
+    return 1;
 }
 
 /* ---- the Win16 _l* file family (an HFILE is our file HANDLE) ---- */

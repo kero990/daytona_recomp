@@ -181,6 +181,7 @@ static int vk_of(SDL_Scancode s) {
     default: return 0;
     }
 }
+int hle_scancode_to_vk(int scancode) { return vk_of((SDL_Scancode)scancode); }
 /* the PC/AT set-1 scan code, which lParam carries */
 static uint32_t scan_of(SDL_Scancode s) {
     static const uint8_t t[SDL_NUM_SCANCODES] = {
@@ -536,6 +537,7 @@ static void present(int flip) {
  * window shows the cursor the game set, built from its resources. */
 int (*hle_screen_cursor_hook)(void);
 int (*hle_screen_key_hook)(int sdl_scancode, int down);
+int (*hle_screen_capture_hook)(int sdl_scancode, int down);
 void (*hle_screen_poll_hook)(void);
 void (*hle_screen_resumed_hook)(void);
 
@@ -749,6 +751,7 @@ static void menu_draw(void) {
 
 #ifndef __EMSCRIPTEN__
 int hle_screen_menu_open(void) { return g_menu_depth > 0; }
+void hle_screen_menu_close(void) { if (g_menu_depth) menu_close(); }
 #endif
 
 /* The size of the display the window is on (the first, before it opens):
@@ -840,6 +843,7 @@ void hle_screen_menu(const hle_menu_item_t *items, int n, void (*chosen)(int id)
                              g_web_menu_json, &g_web_choice);
 }
 int hle_screen_menu_open(void) { return g_web_chosen != NULL; }
+void hle_screen_menu_close(void) { g_web_choice = 0, g_web_chosen = NULL; }
 static void web_menu_poll(void) {
     if (!g_web_chosen || !g_web_choice) return;
     int id = g_web_choice;
@@ -978,6 +982,9 @@ void hle_screen_pump(void) {
             else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) fprintf(stderr, "[input] button %d %s at %d,%d\n", e.button.button, e.type == SDL_MOUSEBUTTONDOWN ? "down" : "up", e.button.x, e.button.y);
         }
 #endif
+        /* A host key-capture mode (key rebinding) sees keys before menu navigation. */
+        if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && hle_screen_capture_hook &&
+            hle_screen_capture_hook((int)e.key.keysym.scancode, e.type == SDL_KEYDOWN)) continue;
         if (g_menu_depth && menu_event(&e)) continue;
         if (g_menu_eat_up && e.type == SDL_MOUSEBUTTONUP) { g_menu_eat_up = 0; continue; }
         switch (e.type) {

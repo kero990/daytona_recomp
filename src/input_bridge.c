@@ -61,6 +61,11 @@ int daytona_input_action_vk(int action) {
     return (action >= 0 && action < DAYTONA_ACT_COUNT) ? g_vk[action] : 0;
 }
 
+void daytona_input_set_action_vk(int action, int vk) {
+    if (action < 0 || action >= DAYTONA_ACT_COUNT) return;
+    g_vk[action] = (vk > 0 && vk < 256) ? vk : 0;
+}
+
 void daytona_input_set(int source, int action, int down) {
     if (source < 0 || source >= DAYTONA_SRC_COUNT || action < 0 || action >= DAYTONA_ACT_COUNT) return;
     uint16_t bit = (uint16_t)(1u << action);

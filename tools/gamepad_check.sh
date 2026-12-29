@@ -171,7 +171,7 @@ int main(void) {
     g_menu_calls = 0;
     g_pad.buttons[SDL_CONTROLLER_BUTTON_START] = 1;
     daytona_input_poll();
-    CHECK(g_menu_calls == 2 && g_menu_sc == 44 && g_menu_down == 0, "Start = menu tap");
+    CHECK(g_menu_calls == 2 && g_menu_sc == 67 && g_menu_down == 0, "Start = menu tap (F10 scancode 67)");
     daytona_input_poll();
     CHECK(g_menu_calls == 2, "menu does not repeat while held");
     g_pad.buttons[SDL_CONTROLLER_BUTTON_START] = 0;

@@ -30,6 +30,7 @@ submenus beside their row, a tick on what is on.
 | Music Volume | CD stream gain | `src/mci.c` (`daytona_mci_set_gain`) |
 | Control Device (Keyboard / PC Pad / PC Handle) | which device the game polls | game (111/113/123) |
 | Unlock All Cars | the hidden cars | writes `DAYTONA.INI`, see below |
+| Key Bindings | ten actions (`Left`..`View 4`) showing their current key name, plus `Reset to Defaults`; press a key to bind, Esc cancels | guest VK table + `DAYTONA.INI` (`hle_ini_set_string`), see below |
 | Restart Race | restart, as Alt+R | game (`WM_COMMAND` 101) |
 | Exit | quit, as Alt+F4 | game (103) |
 
@@ -50,17 +51,18 @@ time the popup opens would show stale values after an in-game change. Instead
 | Clip Size | `dword [0x48AC30]` (`[Screen] ClipLevel`) | 0 / 1 / 2 = Normal / Wide / Vast |
 | Control Device | `word [0x48ABB0]` (`[Input] Device`) | 8 (`KEYBOARD`) / 4 (`PC_ANALOG`) / 0x20 (`PC_HANDLE`); anything else leaves all three unticked |
 
-Note that after startup the guest may override `Device` itself: at `0x4383C4`–`0x438417`
-it tests `Device` against the available-device mask at `0x48ABB4` and falls back to
-`KEYBOARD` (8) if, say, `PC_HANDLE` was requested in `DAYTONA.INI` with no handle
-device attached. Syncing from `0x48ABB0` means the menu shows the device the game is
-actually polling, not the unattainable request left in the file.
 | Background | `dword [0x48AC28]` | 3 = High, 1 = Low, 0 = None (values `452/454/457` pass to `0x43AB20`) |
 | Sprites | `dword [0x48AC2C]` | 0 / 1 / 2 = High / Mid / Low (set by `0x43AC70`) |
 | Motion | `dword [0x481D80]` | 2 = Fast (465), 3 = Smooth (466) (set by `0x41A5A0`) |
 | Background Display | `dword [0x48ABD4]` | ticked when 0: command 467 flips it and passes `val != 1` to the check helper `0x437F20` |
 | See-Through | `dword [0x48AC08]` | ticked when non-zero: command 468 flips it and passes the new value as the check flag |
 | Unlock All Cars | `DAYTONA.INI` `[Config] Command` | `UMAUMA` present (`0x48AC04` holds 3 in that case) |
+
+Note that after startup the guest may override `Device` itself: at `0x4383C4`–`0x438417`
+it tests `Device` against the available-device mask at `0x48ABB4` and falls back to
+`KEYBOARD` (8) if, say, `PC_HANDLE` was requested in `DAYTONA.INI` with no handle
+device attached. Syncing from `0x48ABB0` means the menu shows the device the game is
+actually polling, not the unattainable request left in the file.
 
 Before the guest starts (`daytona_menu_install()` runs before `recomp_host_run()`),
 `ClipLevel` and `Device` are seeded straight from `DAYTONA.INI` through
@@ -82,7 +84,10 @@ down, nothing else, Alt up opens the menu; anything pressed while Alt is held
 marks it as a chord and the menu stays shut. The game sees every Alt event, as
 before.
 
-F10 opens the menu outright, which is also the runtime's own convention.
+F10 toggles the menu open and closed from any depth (the gamepad's Start/Back
+and the touch overlay's MENU button send the same `SC_F10 = 67` through
+`hle_screen_key_hook`, which is why the hook itself closes an open menu via
+`hle_screen_menu_close()` rather than only opening).
 
 ## Gamepad and touch
 
@@ -128,8 +133,58 @@ and a save file the game writes afterwards carries the unlock like a save from
 1996 would.
 
 `tools/menu_unlock_check.sh` drives this end to end on a copy of the game
-directory (it never touches the player's install): Alt, thirteen downs, Enter,
-then it prints `[Config]` and takes a screenshot of the tick.
+directory (it never touches the player's install): Alt, fourteen downs, Enter,
+then it prints `[Config]` and takes a screenshot of the tick. It sends keys with
+XTEST to the focused window rather than `xdotool --window` (XSendEvent), because
+SDL2 on unfocused X11 windows drops some XSendEvent presses.
+
+## Key bindings
+
+`Key Bindings` (placed after `Unlock All Cars`, so the unlock row stays the 14th
+selectable item) lists the ten keyboard actions the game polls, plus
+`Reset to Defaults`. Picking an action pops a single-line prompt ("Press a key for
+… (Esc cancels)"). The next key press binds it, writes it to `DAYTONA.INI` and
+reopens the main menu so the updated label is visible right away; Esc cancels back
+to the main menu without changing anything, and clicking outside the prompt or
+choosing its row cancels capture too (the next key is never swallowed by a stale
+capture mode).
+
+The code path:
+
+* The keyboard poller at `0x445B50` walks ten `uint16` VK codes at
+  `0xC58430`–`0xC58442` (`LEFT`, `RIGHT`, `UP`, `DOWN`, `ACCEL`, `BREAK`, `V1`,
+  `V2`, `V3`, `V4` — string table at `0x48AC38`, default table `{37,39,38,40,88,90,116,117,118,119}`
+  at `0x490670`). It calls `GetAsyncKeyState` for each and stores `0x80` or `0`
+  into `byte [0x4C4600 + VK]` before building the control bitmask.
+* Rebinding writes the new VK straight into `MEM16(0xC58430 + 2*i)` and clears the
+  cached state byte for both old and new VK (`hle_input_key_state(vk, 0)` plus
+  zeroing `0x4C4600+vk`) so nothing can stick. It also calls
+  `daytona_input_set_action_vk(i, vk)` so gamepad, touch and script sources
+  (which inject VKs for the same actions through `src/input_bridge.c`) keep
+  driving the action at its new VK, releasing the old synthetic VK on the next
+  poll. `open_menu()` syncs labels from these live words on every open.
+* The menu captures keys through `hle_screen_capture_hook`, offered in
+  `hle_screen_pump` before `menu_event` and before `hle_screen_key_hook`. Both
+  presses and releases are eaten while armed, so binding Alt or Space never opens
+  the menu or reaches the game, and `g_keys` cannot latch. `hle_scancode_to_vk()`
+  wraps `screen.c`'s own `vk_of()`, so a bound VK is by definition the VK that
+  SDL events feed into `g_keys` (and thus into `GetAsyncKeyState`). Esc (scancode
+  41) is reserved for cancelling; unmapped keys keep the prompt open.
+* Persistence writes through `hle_ini_set_string("DAYTONA.INI", "Input", key, val)`,
+  which shares `write_profile_value()` with `WritePrivateProfileStringA`:
+  overlay-redirected to the save directory, NUL-padding-safe, and flushing the
+  runtime's INI cache (`ini_drop()`). The game's own shutdown INI writer
+  (`0x439D20`) never writes these ten keys, so bindings written by the menu are
+  not overwritten on exit and are read back by the game's INI loader at next
+  startup. The install's `DAYTONA.INI` stays untouched.
+
+`tools/menu_keys_check.sh` verifies binding Accelerate to `C` (`ACCEL=67` in the
+overlay INI), Esc-cancelling a Brake rebind, Reset to Defaults (`ACCEL=88`,
+`BREAK=90`), and that the install's `DAYTONA.INI` hash is unchanged. Live-guest
+checks in Xvfb also confirmed the rebound `C` key drives the game's own poller
+(`byte [0x4C4600+67]` reads `0x80` while held in a race and `0` on release, while
+old `X` no longer drives it) and that `ACCEL=67` is loaded back after a full
+process restart.
 
 ## Where the settings live
 
@@ -161,11 +216,8 @@ NUL as end of file, rebuilds the file from nothing and loses `[Input]` and
 
 ## What is not here yet
 
-* A real window-size / resolution picker: the game offers `F4` (change display
-  mode) and "Change Disp Size" through its own dialogs, and those still open as
-  1996 dialogs. See `docs/ROADMAP.md`.
-* Saving the game's own rows back into the menu's ticks at startup: the menu
-  starts from the game's defaults rather than from `DAYTONA.INI`.
-* Remapping. The original has "Key Assign" / "Button Assign" dialogs; they are
-  win32 dialogs driven by `[Input]` in `DAYTONA.INI`, and a modern key binder is
-  a separate piece of work.
+* Game display-mode switching through the guest's own dialogs (`F4`, "Change Disp
+  Size"): the host `Window Size` row resizes the SDL window without touching the
+  guest's 640x480 mode, which is intentional. See `docs/ROADMAP.md`.
+* Gamepad button rebinding: `Key Bindings` covers the ten keyboard VK slots; the
+  original "Button Assign" dialog for pads is not reimplemented.

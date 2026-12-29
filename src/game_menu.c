@@ -22,6 +22,7 @@
 
 #include "win32hle.h"
 #include "game_menu.h"
+#include "input_bridge.h"
 #include "mci.h"
 #include "paths.h"
 
@@ -29,7 +30,7 @@
 
 /* Scancodes: SDL2's values are USB HID usage codes. The project does not link
  * SDL itself, so they are spelled out instead of pulling in the header. */
-enum { SC_F10 = 44, SC_LALT = 226, SC_RALT = 230 };
+enum { SC_ESC = 41, SC_F10 = 67, SC_LALT = 226, SC_RALT = 230 };
 
 /* Command ids from RES_USA.DLL's menus, kept identical to the originals. */
 enum {
@@ -56,6 +57,7 @@ enum {
     ID_VOL_0 = 1300, ID_MUSIC_0 = 1320,
     ID_DEV_KEYBOARD = 1400, ID_DEV_PAD, ID_DEV_HANDLE,
     ID_UNLOCK = 1500, ID_RESTART, ID_EXIT,
+    ID_KEY_0 = 1600, ID_KEY_RESET = 1611, ID_KEY_PROMPT,
 };
 
 static const char *k_scales[] = { "sharp", "smooth", "crt", "nearest", "integer" };
@@ -261,11 +263,95 @@ enum { MAX_ROWS = 32 };
 static hle_menu_item_t sub_scale[8], sub_clip[3], sub_bg[3], sub_sprite[3];
 static hle_menu_item_t sub_motion[2], sub_bars[2], sub_dev[3], sub_winsize[4];
 static hle_menu_item_t sub_vol[11], sub_music[11];
+static hle_menu_item_t sub_keys[11], prompt_rows[1];
 static hle_menu_item_t rows[MAX_ROWS];
 
 static char label_scale[64], label_clip[40], label_bg[40], label_sprite[40];
 static char label_motion[40], label_vol[40], label_music[40], label_winsize[64], label_dev[64];
 static char label_vol_item[11][16], label_music_item[11][16];
+
+/* ---- key bindings ----------------------------------------------------------
+ * The per-frame poller at 0x445B50 walks ten uint16 VK codes at 0xC58430..0xC58442
+ * (LEFT, RIGHT, UP, DOWN, ACCEL, BREAK, V1, V2, V3, V4), calls GetAsyncKeyState
+ * on each and writes byte [0x4C4600 + VK] before building the control bitmask.
+ * It read the ten from DAYTONA.INI [Input] at startup (0x439E80); names and
+ * defaults below are the string table at 0x48AC38 and the table at 0x490670.
+ * DAYTONA.INI is only rewritten by the game on exit, and that writer does not
+ * touch these ten keys, so writing them here survives both restart and exit. */
+static const char *const k_key_ini[10] = {
+    "LEFT", "RIGHT", "UP", "DOWN", "ACCEL", "BREAK", "V1", "V2", "V3", "V4"
+};
+static const char *const k_key_label[10] = {
+    "Left", "Right", "Up", "Down", "Accelerate", "Brake", "View 1", "View 2", "View 3", "View 4"
+};
+static const uint16_t k_key_default[10] = { 37, 39, 38, 40, 88, 90, 116, 117, 118, 119 };
+static uint16_t g_key_vk[10];
+static char label_key_item[10][64], prompt_label[160];
+static int g_capture_idx = -1;
+
+static void vk_name(int vk, char *out, size_t n)
+{
+    vk &= 0xFF;
+    switch (vk) {
+    case 0:     snprintf(out, n, "None"); return;
+    case 0x08:  snprintf(out, n, "Backspace"); return;
+    case 0x09:  snprintf(out, n, "Tab"); return;
+    case 0x0D:  snprintf(out, n, "Enter"); return;
+    case 0x10:  snprintf(out, n, "Shift"); return;
+    case 0x11:  snprintf(out, n, "Ctrl"); return;
+    case 0x12:  snprintf(out, n, "Alt"); return;
+    case 0x13:  snprintf(out, n, "Pause"); return;
+    case 0x14:  snprintf(out, n, "Caps Lock"); return;
+    case 0x1B:  snprintf(out, n, "Esc"); return;
+    case 0x20:  snprintf(out, n, "Space"); return;
+    case 0x21:  snprintf(out, n, "Page Up"); return;
+    case 0x22:  snprintf(out, n, "Page Down"); return;
+    case 0x23:  snprintf(out, n, "End"); return;
+    case 0x24:  snprintf(out, n, "Home"); return;
+    case 0x25:  snprintf(out, n, "Left Arrow"); return;
+    case 0x26:  snprintf(out, n, "Up Arrow"); return;
+    case 0x27:  snprintf(out, n, "Right Arrow"); return;
+    case 0x28:  snprintf(out, n, "Down Arrow"); return;
+    case 0x2D:  snprintf(out, n, "Insert"); return;
+    case 0x2E:  snprintf(out, n, "Delete"); return;
+    case 0x6A:  snprintf(out, n, "Numpad *"); return;
+    case 0x6B:  snprintf(out, n, "Numpad +"); return;
+    case 0x6D:  snprintf(out, n, "Numpad -"); return;
+    case 0x6E:  snprintf(out, n, "Numpad ."); return;
+    case 0x6F:  snprintf(out, n, "Numpad /"); return;
+    default: break;
+    }
+    if (vk >= 0x70 && vk <= 0x87) snprintf(out, n, "F%d", vk - 0x70 + 1);
+    else if (vk >= 0x60 && vk <= 0x69) snprintf(out, n, "Numpad %d", vk - 0x60);
+    else if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) snprintf(out, n, "%c", vk);
+    else snprintf(out, n, "VK %d", vk);
+}
+
+static void set_key_vk(int i, uint16_t vk)
+{
+    if (i < 0 || i >= 10)
+        return;
+    uint16_t old = MEM16(0xC58430 + 2 * i);
+    MEM16(0xC58430 + 2 * i) = vk;
+    /* Drop cached and physical state on both codes so a key held across the
+     * rebind cannot stay down for a poll interval. */
+    MEM8(0x4C4600 + (old & 0xFF)) = 0;
+    MEM8(0x4C4600 + (vk & 0xFF)) = 0;
+    hle_input_key_state(old & 0xFF, 0);
+    hle_input_key_state(vk & 0xFF, 0);
+    daytona_input_set_action_vk(i, vk);     /* keep gamepad/touch on the new VK */
+    g_key_vk[i] = vk;
+
+    char val[16];
+    snprintf(val, sizeof val, "%u", (unsigned)vk);
+    hle_ini_set_string("DAYTONA.INI", "Input", k_key_ini[i], val);
+}
+
+static void reset_keys(void)
+{
+    for (int i = 0; i < 10; i++)
+        set_key_vk(i, k_key_default[i]);
+}
 
 static hle_menu_item_t row(const char *label, const char *hint, int id, int checked)
 {
@@ -359,6 +445,15 @@ static int build(void)
     rows[n++] = group(label_dev, sub_dev, 3);
     rows[n++] = rule();
     rows[n++] = row("Unlock All Cars", NULL, ID_UNLOCK, g_unlock);
+    /* Kept after Unlock All Cars (row 14 of the selectable items). */
+    for (int i = 0; i < 10; i++) {
+        char kn[32];
+        vk_name(g_key_vk[i], kn, sizeof kn);
+        snprintf(label_key_item[i], sizeof label_key_item[i], "%s: %s", k_key_label[i], kn);
+        sub_keys[i] = row(label_key_item[i], NULL, ID_KEY_0 + i, 0);
+    }
+    sub_keys[10] = row("Reset to Defaults", NULL, ID_KEY_RESET, 0);
+    rows[n++] = group("Key Bindings", sub_keys, 11);
     rows[n++] = row("Restart Race", "Alt+R", ID_RESTART, 0);
     rows[n++] = row("Exit", "Alt+F4", ID_EXIT, 0);
     return n;
@@ -445,6 +540,16 @@ static void chosen(int id)
         game_command(g_device == 0 ? CMD_DEV_KEYBOARD : g_device == 1 ? CMD_DEV_PAD : CMD_DEV_HANDLE);
     } else if (id == ID_UNLOCK) {
         set_unlock(!g_unlock);
+    } else if (id >= ID_KEY_0 && id < ID_KEY_0 + 10) {
+        g_capture_idx = id - ID_KEY_0;
+        snprintf(prompt_label, sizeof prompt_label, "Press a key for %s (Esc cancels)", k_key_label[g_capture_idx]);
+        prompt_rows[0] = row(prompt_label, NULL, ID_KEY_PROMPT, 0);
+        hle_screen_menu(prompt_rows, 1, chosen);
+    } else if (id == ID_KEY_PROMPT) {
+        g_capture_idx = -1;               /* clicked the prompt: cancel */
+    } else if (id == ID_KEY_RESET) {
+        reset_keys();
+        hle_screen_menu(rows, build(), chosen);
     } else if (id == ID_RESTART) {
         game_command(CMD_RESTART);
     } else if (id == ID_EXIT) {
@@ -453,6 +558,34 @@ static void chosen(int id)
         else
             hle_exit(0);
     }
+}
+
+/* Offered before menu navigation (hle_screen_capture_hook). While a rebind is
+ * armed every key press and release is ours: Esc cancels back to the main menu,
+ * any other mapped key is written to 0xC58430 and DAYTONA.INI and brings the
+ * main menu back so the new label is visible immediately. */
+static int capture_key(int scancode, int down)
+{
+    if (g_capture_idx < 0)
+        return 0;
+    if (!hle_screen_menu_open()) {        /* prompt dismissed by a click outside */
+        g_capture_idx = -1;
+        return 0;
+    }
+    if (down) {
+        if (scancode == SC_ESC) {
+            g_capture_idx = -1;
+            hle_screen_menu(rows, build(), chosen);
+            return 1;
+        }
+        int vk = hle_scancode_to_vk(scancode);
+        if (!vk)
+            return 1;                     /* key with no VK: keep waiting */
+        set_key_vk(g_capture_idx, (uint16_t)vk);
+        g_capture_idx = -1;
+        hle_screen_menu(rows, build(), chosen);
+    }
+    return 1;                             /* neither press nor release reaches the game */
 }
 
 /* ---- opening ----------------------------------------------------------- */
@@ -499,6 +632,8 @@ static void sync_from_game(void)
     g_bgdisp = MEM32(0x48ABD4) == 0;
     g_seethru = MEM32(0x48AC08) != 0;
     g_unlock = ini_command_is("UMAUMA");
+    for (int i = 0; i < 10; i++)
+        g_key_vk[i] = (uint16_t)(MEM16(0xC58430 + 2 * i) & 0xFF);
 
     const char *sc = hle_screen_settings(&g_bars, &g_fs);
     if (sc) {
@@ -544,7 +679,10 @@ static int key_hook(int scancode, int down)
     if (alt_down)
         alt_used = 1;                 /* Alt+key is a command, not a tap */
     if (scancode == SC_F10 && down) {
-        open_menu();
+        /* Toggle from any caller: SDL keys, gamepad Start/Back and touch MENU
+         * all reach here (the latter two call the hook directly). */
+        if (hle_screen_menu_open()) hle_screen_menu_close();
+        else open_menu();
         return 1;
     }
     return 0;
@@ -575,6 +713,8 @@ void daytona_menu_install(void)
         else if (!strcasecmp(devbuf, "PC_HANDLE")) g_device = 2;
         else g_device = -1;
     }
+    for (int i = 0; i < 10; i++)
+        g_key_vk[i] = (uint16_t)(hle_ini_get_int("DAYTONA.INI", "Input", k_key_ini[i], k_key_default[i]) & 0xFF);
 
     if (g_scale < 0 || g_scale >= N_SCALES)
         g_scale = 0;
@@ -591,4 +731,5 @@ void daytona_menu_install(void)
     apply_window_size(g_winsize);
     hle_screen_settings(&g_bars, &g_fs);   /* g_fs as the window actually opened */
     hle_screen_key_hook = key_hook;
+    hle_screen_capture_hook = capture_key;
 }

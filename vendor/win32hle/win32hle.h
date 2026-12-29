@@ -261,6 +261,7 @@ void hle_guest_path(const char *host, char *out, size_t n);
 void hle_path_changed(void);          /* a file was made, removed or renamed: the kept directory listings go */
 int  hle_ini_get_int(const char *file, const char *sec, const char *key, int def); /* host-side profile read, overlay-aware */
 int  hle_ini_get_string(const char *file, const char *sec, const char *key, char *out, size_t n); /* 1 found, 0 default */
+int  hle_ini_set_string(const char *file, const char *sec, const char *key, const char *val); /* overlay-aware WritePrivateProfileStringA */
 
 /* ---- host services a shim may need (kernel32.c) ---- */
 void  hle_set_last_error(uint32_t code);           /* what GetLastError answers next */
@@ -358,6 +359,8 @@ extern const win32hle_shim win32hle_bink[];           /* binkw32 on ffmpeg (bink
 int  hle_screen_open(const char *title, int fullscreen, int headless);
 void hle_screen_pump(void);
 extern int (*hle_screen_key_hook)(int sdl_scancode, int down);   /* nonzero: the host took the key */
+extern int (*hle_screen_capture_hook)(int sdl_scancode, int down);   /* offered before menu navigation (key capture); nonzero: eaten */
+int  hle_scancode_to_vk(int sdl_scancode);   /* the VK code SDL keyboard events feed into g_keys (0 if unmapped) */
 /* Called on the window's thread at each pump, after the window's events, holding
  * the machine: a host polls what SDL has no events for here (a game controller
  * it turns into the mouse and keys, through hle_input_*). */
@@ -403,6 +406,7 @@ typedef struct hle_menu_item {
 } hle_menu_item_t;
 void hle_screen_menu(const hle_menu_item_t *items, int n, void (*chosen)(int id));
 int  hle_screen_menu_open(void);
+void hle_screen_menu_close(void);
 int  hle_screen_desktop(int *w, int *h);  /* the display's size (logical on a Mac); 0 headless */
 /* The display modes DirectDraw offers (ddraw.c), smallest first, with a
  * display of dw x dh among them (0 x 0: none); returns how many. */

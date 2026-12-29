@@ -11,8 +11,8 @@
 #include "input_bridge.h"
 #include "touch_pad.h"
 
-/* Matches game_menu.c's SC_F10 (SDL_SCANCODE_F10) */
-#define TOUCH_MENU_SCANCODE 44
+/* Matches game_menu.c's SC_F10 (SDL_SCANCODE_F10 = USB HID usage 0x43) */
+#define TOUCH_MENU_SCANCODE 67
 
 static int g_bits;
 static volatile int g_menu_request;

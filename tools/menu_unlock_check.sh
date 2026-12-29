@@ -69,21 +69,26 @@ xdotool windowfocus "$WID" 2>/dev/null || true
 # are, in order: Fullscreen, Scaling, Bars, Window Size, Clip, Background,
 # Sprites, Motion, Background Display, See-Through, Effects Volume, Music Volume,
 # Control Device, Unlock All Cars - fourteen steps from a closed menu.
-xdotool key --window "$WID" alt
+# Keys go through XTEST to the focused window (not XSendEvent --window): SDL2
+# drops some XSendEvent key presses on unfocused X11 windows, which used to lose
+# a Down and land one row short of Unlock All Cars.
+xdotool windowactivate "$WID" 2>/dev/null || true
+xdotool windowfocus "$WID" 2>/dev/null || true
+xdotool key alt
 sleep 0.6
 for _ in $(seq 14); do
-    xdotool key --window "$WID" Down
-    sleep 0.12
+    xdotool key Down
+    sleep 0.15
 done
 import -window "$WID" "$OUT_DIR/unlock_selected.png" 2>/dev/null || true
-xdotool key --window "$WID" Return
+xdotool key Return
 sleep 0.8
 
 # Reopen and photograph the row: it should now be checked.
-xdotool key --window "$WID" alt
+xdotool key alt
 sleep 0.8
 import -window "$WID" "$OUT_DIR/unlock_after.png" 2>/dev/null || true
-xdotool key --window "$WID" Escape
+xdotool key Escape
 sleep 0.3
 
 fails=0

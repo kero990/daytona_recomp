@@ -230,6 +230,11 @@ Win32 菜单栏的那个窗口，这里把同一批功能换成一个弹出的�
   实时更新的那份状态）同步勾选状态。
 - **Unlock All Cars**：当年要用 3D 手柄输入的解锁码。现在写进 `DAYTONA.INI` 的
   `[Config] Command=UMAUMA`——就是游戏自己读的那把钥匙，并置位它对应的内存变量。
+- **Key Bindings**：十个键盘动作（左/右/上/下/油门/刹车/视角 1–4）的重绑定与
+  `Reset to Defaults`。选中后按下新键即生效并立即写进存档目录的 `DAYTONA.INI`
+  `[Input]`（重启游戏后依然保留，安装目录原文件不动），`Esc` 取消。实时改的就是
+  游戏键盘轮询表 `0xC58430` 的 VK，并同步给手柄/触屏的动作→VK 桥接层；`menu_keys_check.sh`
+  可自动回归。另外修正了原先 `SC_F10` 常量误写成 44（空格）导致 `F10` 开不了菜单的问题。
 
 `Alt+R` 重开、`Alt+F4` 退出仍然有效：只有"Alt 单独按下再松开"才开菜单，组合键不算。
 
@@ -285,7 +290,7 @@ src/mci.c             虚拟 CD / MCI 音频
 src/frame_capture.c   抓帧 + 脚本化输入（无人值守跑流程）
 src/remote_input.c    浏览器遥控按键通道
 src/crash_report.c    SIGSEGV 时打印 guest 寄存器和符号化回溯
-src/game_menu.c       Alt 设置菜单（弹出菜单 + 原菜单命令 + 解锁）
+src/game_menu.c       Alt/F10 设置菜单（弹出菜单 + 原菜单命令 + 解锁 + 键位重绑定）
 src/paths.c           存档/设置目录，以及不区分大小写的文件查找
 src/input_bridge.c    键盘/手柄/虚拟按键汇聚成 DAYTONA.INI 键位的合成 VK
 src/gamepad.c         SDL GameController → 动作（Start/Back/F10 开菜单）
@@ -335,6 +340,7 @@ python3 tools/audio_quality.py work/audio/sfx.raw
 python3 tools/audio_spectrogram.py work/audio/sfx.raw work/audio/sfx.png
 tools/menu_shot.sh                   # Xvfb 里开菜单并截图
 tools/menu_unlock_check.sh           # 走一遍 Unlock All Cars 并检查 INI
+tools/menu_keys_check.sh             # 走一遍 Key Bindings（绑定/Esc 取消/恢复默认）
 tools/paths_check.sh                 # 存档落在数据目录 + 全小写安装仍能跑
 ```
 

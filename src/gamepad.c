@@ -27,8 +27,8 @@
 #include "input_bridge.h"
 #include "gamepad.h"
 
-/* Matches game_menu.c's SC_F10 (SDL_SCANCODE_F10) */
-#define PAD_MENU_SCANCODE 44
+/* Matches game_menu.c's SC_F10 (SDL_SCANCODE_F10 = USB HID usage 0x43) */
+#define PAD_MENU_SCANCODE 67
 #define MAX_PADS 4
 #define STICK_DEAD 16000
 #define TRIGGER_DEAD 12000
