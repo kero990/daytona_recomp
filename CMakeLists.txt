@@ -173,20 +173,30 @@ if(DAYTONA_ENABLE_WIN32HLE AND GEN_SOURCES)
         endif()
     endif()
 
-    find_package(PkgConfig QUIET)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(SDL2_TTF QUIET SDL2_ttf)
-    endif()
-    if(SDL2_TTF_FOUND)
-        target_include_directories(daytona_recomp PRIVATE ${SDL2_TTF_INCLUDE_DIRS})
-        target_link_directories(daytona_recomp PRIVATE ${SDL2_TTF_LIBRARY_DIRS})
-        target_link_libraries(daytona_recomp PRIVATE ${SDL2_TTF_LIBRARIES})
-    elseif(DAYTONA_SDL2_DIR AND EXISTS "${DAYTONA_SDL2_DIR}/lib/libSDL2_ttf.a")
-        # iOS prefix: static SDL2_ttf + freetype with no pkg-config file.
+    if(IOS AND DAYTONA_SDL2_DIR AND EXISTS "${DAYTONA_SDL2_DIR}/lib/libSDL2_ttf.a")
+        # iOS has no system FreeType, so link our static SDL2_ttf + freetype
+        # archives directly. SDL2_ttf.pc in the prefix only names -lSDL2_ttf
+        # and omits FreeType, which fails at ld time with _FT_* undefined.
         target_include_directories(daytona_recomp PRIVATE
-            "${DAYTONA_SDL2_DIR}/include" "${DAYTONA_SDL2_DIR}/include/SDL2")
+            "${DAYTONA_SDL2_DIR}/include" "${DAYTONA_SDL2_DIR}/include/SDL2"
+            "${DAYTONA_SDL2_DIR}/include/freetype2")
         target_link_libraries(daytona_recomp PRIVATE
             "${DAYTONA_SDL2_DIR}/lib/libSDL2_ttf.a" "${DAYTONA_SDL2_DIR}/lib/libfreetype.a")
+    else()
+        find_package(PkgConfig QUIET)
+        if(PkgConfig_FOUND)
+            pkg_check_modules(SDL2_TTF QUIET SDL2_ttf)
+        endif()
+        if(SDL2_TTF_FOUND)
+            target_include_directories(daytona_recomp PRIVATE ${SDL2_TTF_INCLUDE_DIRS})
+            target_link_directories(daytona_recomp PRIVATE ${SDL2_TTF_LIBRARY_DIRS})
+            target_link_libraries(daytona_recomp PRIVATE ${SDL2_TTF_LIBRARIES})
+        elseif(DAYTONA_SDL2_DIR AND EXISTS "${DAYTONA_SDL2_DIR}/lib/libSDL2_ttf.a")
+            target_include_directories(daytona_recomp PRIVATE
+                "${DAYTONA_SDL2_DIR}/include" "${DAYTONA_SDL2_DIR}/include/SDL2")
+            target_link_libraries(daytona_recomp PRIVATE
+                "${DAYTONA_SDL2_DIR}/lib/libSDL2_ttf.a" "${DAYTONA_SDL2_DIR}/lib/libfreetype.a")
+        endif()
     endif()
 
     find_package(Threads QUIET)
@@ -226,7 +236,9 @@ if(IOS)
     # Info.plist selects it with CFBundleIconName=AppIcon.
     set_target_properties(daytona_recomp PROPERTIES
         XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
-        XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC "YES")
+        XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC "YES"
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.daytona.recomp"
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
     set(_daytona_ios_assets "${CMAKE_CURRENT_SOURCE_DIR}/platform/ios/Assets.xcassets")
     if(IS_DIRECTORY "${_daytona_ios_assets}")
         target_sources(daytona_recomp PRIVATE "${_daytona_ios_assets}")
