@@ -222,9 +222,12 @@ size + sha256 决定。
 Win32 菜单栏的那个窗口，这里把同一批功能换成一个弹出的设置面板：
 
 - **本工程管的**：全屏、缩放滤镜（sharp/smooth/crt/nearest/integer）、画面两侧填充、
-  音效音量、音乐音量。
+  窗口尺寸（640x480 / 1280x960 / 1920x1440 / Fit to desktop，只改 SDL 窗口并配合整数缩放，
+  不改游戏内部 640x480；移动端不显示此项）、音效音量、音乐音量。
 - **游戏自己管的**：Clip Size、背景/精灵细节、Motion、Background Display、See-Through、
-  控制设备。这些不重写逻辑，而是把原菜单的 `WM_COMMAND` id 原样发回游戏，由它自己应用。
+  控制设备。这些不重写逻辑，而是把原菜单的 `WM_COMMAND` id 原样发回游戏，由它自己应用；
+  每次打开菜单时从游戏实时全局变量（即启动时由 `DAYTONA.INI` 载入并被游戏菜单/快捷键
+  实时更新的那份状态）同步勾选状态。
 - **Unlock All Cars**：当年要用 3D 手柄输入的解锁码。现在写进 `DAYTONA.INI` 的
   `[Config] Command=UMAUMA`——就是游戏自己读的那把钥匙，并置位它对应的内存变量。
 

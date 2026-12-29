@@ -172,6 +172,7 @@ void  hle_yield(void);
 void     hle_post_message(uint32_t hwnd, uint32_t message, uint32_t wParam, uint32_t lParam);
 int      hle_msg_pop(uint32_t *message, uint32_t *wParam, uint32_t *lParam);  /* 1 if one popped */
 uint32_t hle_first_hwnd(void);           /* the first created window, or 0 */
+uint32_t hle_main_window(void);          /* the visible non-dialog top-level window (for WM_COMMAND), or fallback */
 void     hle_set_pump_hook(void (*fn)(void)); /* called when the queue is empty (present layer) */
 /* The window manager's host side (user32.c): the screen size (the display
  * mode), input as a mouse and keyboard would give it, and what is where. */
@@ -259,6 +260,7 @@ int  hle_host_path_base(const char *guest, char *out, size_t n);  /* ignoring th
 void hle_guest_path(const char *host, char *out, size_t n);
 void hle_path_changed(void);          /* a file was made, removed or renamed: the kept directory listings go */
 int  hle_ini_get_int(const char *file, const char *sec, const char *key, int def); /* host-side profile read, overlay-aware */
+int  hle_ini_get_string(const char *file, const char *sec, const char *key, char *out, size_t n); /* 1 found, 0 default */
 
 /* ---- host services a shim may need (kernel32.c) ---- */
 void  hle_set_last_error(uint32_t code);           /* what GetLastError answers next */
@@ -384,6 +386,8 @@ extern void (*hle_screen_settings_hook)(const char *scale, int bars, int fullscr
 void hle_screen_fullscreen(int on);        /* as F11 does, the settings hook told */
 void hle_screen_confine(int on);           /* hold the mouse in the picture while focused (default on) */
 const char *hle_screen_settings(int *bars, int *fullscreen);   /* the scaling now; bars and fullscreen if asked */
+void hle_screen_window_size(int w, int h);   /* windowed size (w<=0: fit to desktop); leaves fullscreen, guest mode unchanged */
+void hle_screen_window_size_get(int *w, int *h);   /* the SDL window's current size in points */
 /* A popup menu over the picture, the kind the Windows presenter opens on F10:
  * at the mouse, a submenu beside its item, the arrow keys, Enter and a click
  * to choose, Esc or a click outside to close. The game has no input while it

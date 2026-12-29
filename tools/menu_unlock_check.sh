@@ -66,12 +66,12 @@ WID="$(xdotool search --name Daytona 2>/dev/null | tail -1)"
 xdotool windowfocus "$WID" 2>/dev/null || true
 
 # Open with Alt, then step onto "Unlock All Cars". The rows that can be chosen
-# are, in order: Fullscreen, Scaling, Bars, Clip, Background, Sprites, Motion,
-# Background Display, See-Through, Effects Volume, Music Volume, Control Device,
-# Unlock All Cars - thirteen steps from a closed menu.
+# are, in order: Fullscreen, Scaling, Bars, Window Size, Clip, Background,
+# Sprites, Motion, Background Display, See-Through, Effects Volume, Music Volume,
+# Control Device, Unlock All Cars - fourteen steps from a closed menu.
 xdotool key --window "$WID" alt
 sleep 0.6
-for _ in $(seq 13); do
+for _ in $(seq 14); do
     xdotool key --window "$WID" Down
     sleep 0.12
 done

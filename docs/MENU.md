@@ -19,6 +19,7 @@ submenus beside their row, a tick on what is on.
 | Fullscreen | window / fullscreen, as F11 | runtime (`hle_screen_fullscreen`) |
 | Scaling: sharp / smooth / crt / nearest / integer | how the 640x480 picture is scaled | runtime (`hle_screen_scale`) |
 | Bars: black / blurred | what fills the sides of a 4:3 picture on a wider window | runtime (`hle_screen_bars`) |
+| Window Size (640x480 / 1280x960 / 1920x1440 / Fit to desktop) | the SDL window's size; 1x/2x/3x presets also pick `integer` scaling. Not shown on mobile | runtime (`hle_screen_window_size`) |
 | Clip Size (Normal / Wide / Vast) | how much of the screen the 3D window uses | game (`WM_COMMAND` 462/463/464) |
 | Background (High / Low / None) | background detail | game (452/454/457) |
 | Sprites (High / Mid / Low) | sprite detail | game (458/459/460) |
@@ -33,10 +34,45 @@ submenus beside their row, a tick on what is on.
 | Exit | quit, as Alt+F4 | game (103) |
 
 The game's own rows are not reimplementations. They post the same `WM_COMMAND`
-ids the original menu sent, so the game applies them exactly as it did in 1996,
-including saving them to `DAYTONA.INI`. The menu keeps its own tick marks
-because the runtime's menu model is separate from the game's, and the game does
-not report back what it changed.
+ids the original menu sent to the main window (`hle_main_window()`: the visible,
+non-dialog top-level window — **not** `hle_focus_window()`, which can point at a
+hidden startup `#32770` dialog), so the game applies them exactly as it did in 1996.
+
+Their tick marks reflect the state the game loaded from `DAYTONA.INI` at startup
+(`0x439E80`) and its current in-game settings. The game rewrites `DAYTONA.INI` only
+at shutdown (`0x437E50`, called from the exit path), so re-reading the file each
+time the popup opens would show stale values after an in-game change. Instead
+`open_menu()` reads the guest globals that the INI loader and the game's own
+`WM_COMMAND` handler (`0x438DD0`) both update:
+
+| Menu row | Guest state read on open | Encoding |
+| --- | --- | --- |
+| Clip Size | `dword [0x48AC30]` (`[Screen] ClipLevel`) | 0 / 1 / 2 = Normal / Wide / Vast |
+| Control Device | `word [0x48ABB0]` (`[Input] Device`) | 8 (`KEYBOARD`) / 4 (`PC_ANALOG`) / 0x20 (`PC_HANDLE`); anything else leaves all three unticked |
+
+Note that after startup the guest may override `Device` itself: at `0x4383C4`–`0x438417`
+it tests `Device` against the available-device mask at `0x48ABB4` and falls back to
+`KEYBOARD` (8) if, say, `PC_HANDLE` was requested in `DAYTONA.INI` with no handle
+device attached. Syncing from `0x48ABB0` means the menu shows the device the game is
+actually polling, not the unattainable request left in the file.
+| Background | `dword [0x48AC28]` | 3 = High, 1 = Low, 0 = None (values `452/454/457` pass to `0x43AB20`) |
+| Sprites | `dword [0x48AC2C]` | 0 / 1 / 2 = High / Mid / Low (set by `0x43AC70`) |
+| Motion | `dword [0x481D80]` | 2 = Fast (465), 3 = Smooth (466) (set by `0x41A5A0`) |
+| Background Display | `dword [0x48ABD4]` | ticked when 0: command 467 flips it and passes `val != 1` to the check helper `0x437F20` |
+| See-Through | `dword [0x48AC08]` | ticked when non-zero: command 468 flips it and passes the new value as the check flag |
+| Unlock All Cars | `DAYTONA.INI` `[Config] Command` | `UMAUMA` present (`0x48AC04` holds 3 in that case) |
+
+Before the guest starts (`daytona_menu_install()` runs before `recomp_host_run()`),
+`ClipLevel` and `Device` are seeded straight from `DAYTONA.INI` through
+`hle_ini_get_int` / `hle_ini_get_string` (overlay-aware and NUL-padding-safe).
+Fullscreen, Scaling and Bars read back the live host values from
+`hle_screen_settings()`, so F11 and F12 changes are reflected too.
+
+`Window Size` is stored in `daytona_recomp.ini` (`window_size=0..3`, default `1`
+= 1280x960) and applied at install and on selection. `hle_screen_window_size()`
+leaves SDL fullscreen first, sizes via `SDL_SetWindowSize` (works without a window
+manager), clamps to the desktop size so edges stay on screen, and for "Fit to
+desktop" (`w<=0`) uses the desktop size. The guest's 640x480 mode is never changed.
 
 ## Alt without breaking Alt+R
 

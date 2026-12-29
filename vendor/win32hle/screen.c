@@ -760,6 +760,42 @@ int hle_screen_desktop(int *w, int *h) {
     *w = m.w, *h = m.h;
     return 1;
 }
+
+/* Resize the window from the menu (Window Size). The guest still renders at
+ * 640x480; only the SDL window changes size and the presenter scales into it.
+ * w<=0 or h<=0 means "fit to desktop": fill the display without going into SDL
+ * fullscreen mode. Sized via SDL_SetWindowSize rather than SDL_MaximizeWindow so
+ * it also works on a bare X server with no window manager. */
+void hle_screen_window_size(int w, int h) {
+    if (!g_win || g_headless) return;
+#if defined(__ANDROID__) || defined(DAYTONA_IOS) || defined(__EMSCRIPTEN__)
+    (void)w; (void)h;                          /* mobile/browser windows own their size */
+#else
+    if (g_fullscreen) set_fullscreen(0);
+    if (SDL_GetWindowFlags(g_win) & SDL_WINDOW_MAXIMIZED) SDL_RestoreWindow(g_win);
+    if (w > 0 && h > 0) {
+        SDL_DisplayMode dm;
+        int di = SDL_GetWindowDisplayIndex(g_win);
+        if (SDL_GetDesktopDisplayMode(di < 0 ? 0 : di, &dm) == 0 && dm.w > 0 && dm.h > 0) {
+            if (w > dm.w) w = dm.w;            /* never let the edges fall off the display */
+            if (h > dm.h) h = dm.h;
+        }
+    } else {
+        int dw = 1280, dh = 960;
+        if (hle_screen_desktop(&dw, &dh) && dw > 0 && dh > 0) w = dw, h = dh;
+        else w = 1280, h = 960;
+    }
+    SDL_SetWindowSize(g_win, w, h);
+    SDL_SetWindowPosition(g_win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    g_shown_seq = ~0u;
+#endif
+}
+void hle_screen_window_size_get(int *w, int *h) {
+    int ww = 0, wh = 0;
+    if (g_win) SDL_GetWindowSize(g_win, &ww, &wh);
+    if (w) *w = ww;
+    if (h) *h = wh;
+}
 #ifdef __EMSCRIPTEN__
 /* In a browser the page draws the menu (index.html's ra2PopupMenu), as HTML
  * at the mouse: SDL's own, drawn with its software renderer, took longer

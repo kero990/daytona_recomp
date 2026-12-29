@@ -890,6 +890,17 @@ int hle_ini_get_int(const char *file, const char *sec, const char *key, int def)
         return def;
     return atoi(buf);
 }
+/* String counterpart for host-side callers (the settings menu reading [Input]
+ * Device, for instance): same overlay-aware path resolution, NUL-safe length
+ * walk and cache validation as GetPrivateProfileStringA, without guest registers. */
+int hle_ini_get_string(const char *file, const char *sec, const char *key, char *out, size_t n) {
+    if (!out || !n) return 0;
+    out[0] = 0;
+    size_t len = 0;
+    const char *text = ini_read(file, &len);
+    if (!(text && sec && key && ini_lookup(text, len, sec, key, out, n))) return 0;
+    return 1;
+}
 /* Update the first copy of the key in its section and drop later copies,
  * preserving any NUL padding at the start of the file byte for byte. */
 static void k_WritePrivateProfileStringA(void) {         /* (sec,key,val,file) */

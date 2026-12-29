@@ -32,9 +32,12 @@ Two paths, and the second is the one worth doing:
 
 So the next step is a proper **Window Size** row (640x480, 1280x960, 1920x1440,
 "fit to desktop") that changes the SDL window and the integer scale, not the
-guest's mode. The original "Change Disp Size" dialog (`WM_COMMAND` 126) is a
-1996 dialog that only picks 320x200 / 640x400 / 640x480; it stays for
-authenticity but should not be the way in.
+guest's mode. **(Done:)** `Window Size` sits after `Bars` on desktop builds,
+switches the 1x/2x/3x presets to `integer` scaling, persists `window_size` in
+`daytona_recomp.ini`, and resizes via `hle_screen_window_size()` in `screen.c`.
+The original "Change Disp Size" dialog (`WM_COMMAND` 126) is a 1996 dialog that
+only picks 320x200 / 640x400 / 640x480; it stays for authenticity but is not the
+way in.
 
 ## 2. Mods: loading assets from disk
 
@@ -75,7 +78,7 @@ for photos). It is behind mods because the loader is the hard half.
 | `ITAIL: unresolved VA` near `0x43E020` | An indirect jump the lifter could not resolve. The race path survives it; it should be traced and either resolved or recorded as a guest jump table. |
 | EAX reverb | 3D effects have distance and pan only. `dsound.c` could add a small reverb on the 3D bus. |
 | A full 8-lap race | Never run end to end; long-session stability (memory, audio drift) is unmeasured. |
-| Menu reflecting saved state | The menu's ticks for the game's own rows start at the game's defaults instead of `DAYTONA.INI`. Reading the values back at startup is easy; the game stores them per section and rewrites them on exit. |
+| Menu reflecting saved state | **Done.** `open_menu()` syncs ticks from the guest globals that `DAYTONA.INI` initializes and the game's `WM_COMMAND` handler keeps live (`ClipLevel` at `0x48AC30`, `Device` at `0x48ABB0`, detail levels, toggles), plus host state from `hle_screen_settings()`. Reading the file on open was avoided because the game only writes it at shutdown. |
 | Key remapping | The original "Key Assign" dialog is a Win32 dialog over `[Input]`. A modern binder belongs in this menu; it needs a key-capture mode and a write to `DAYTONA.INI`. |
 | Music in the browser session | `tools/run_rc.sh` streams video only; the WSL session has no audio device to capture. |
 | Hidden cars, in-game proof | The unlock writes the exact key the game's own code reads (`docs/MENU.md`), and the front end tests the bytes it produces - but the extra cars have not yet been photographed on the car select screen. That is the next thing to confirm. |

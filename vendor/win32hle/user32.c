@@ -2400,6 +2400,23 @@ uint32_t hle_first_hwnd(void) {
     return 0;
 }
 
+/* The main top-level window to send WM_COMMAND menu commands to. Focus can sit
+ * on a hidden startup dialog (class #32770, WS_VISIBLE clear) or on a child
+ * control, neither of which runs the game's main window procedure (DaytonaClass
+ * -> 0x438B30 -> 0x438DD0). Prefer a visible non-dialog top-level window, then
+ * any non-dialog top-level window, then the first window created. */
+uint32_t hle_main_window(void) {
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < MAX_WIN; i++) {
+            win_t *x = &g_win[i];
+            if (!x->used || x->parent || x->kind == K_DIALOG ||
+                !strcmp(g_cls[x->cls].name, "#32770")) continue;
+            if (pass == 0 && !(x->style & WS_VISIBLE)) continue;
+            return x->hwnd;
+        }
+    return hle_first_hwnd();
+}
+
 /* RegisterWindowMessageA: intern a message name to a unique id in the
  * 0xC000.. range (what Windows gives these). MFC leans on it for its own
  * internal messages; same name -> same id across the process. */
