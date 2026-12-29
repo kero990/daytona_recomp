@@ -301,7 +301,8 @@ docs/                      AUDIO.md、MENU.md、INTERACTIVE.md、BUILD-MOBILE.md
 | --- | --- |
 | `DAYTONA_GAME_DIR` | 游戏目录（不给参数时用） |
 | `DAYTONA_SAVE_DIR` | 存档/设置目录，默认 `$XDG_DATA_HOME/daytona_recomp`，`.` 表示放游戏目录 |
-| `DAYTONA_INTERACTIVE` | 打开真实 SDL 窗口 |
+| `DAYTONA_INTERACTIVE` | 打开真实 SDL 窗口（`run.sh` 与发布包 `run-daytona.sh` 默认开启；直接调用 `daytona_recomp` 时需显式设置） |
+| `DAYTONA_HEADLESS=1` | 让上述启动脚本不设 `DAYTONA_INTERACTIVE`（无显示器的脚本/服务器用） |
 | `DAYTONA_INPUT_SCRIPT` | 脚本化按键，`at:vk[:hold],…`（帧号） |
 | `DAYTONA_CAPTURE_DIR` / `_FRAMES` / `_MAX` | 抓帧到目录 |
 | `DAYTONA_CD_DIR` | 虚拟 CD 目录（默认 `<game>/cdda`） |

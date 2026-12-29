@@ -100,10 +100,13 @@ const char *daytona_save_dir(void)
 
     /* An absolute path is what the overlay code and its realpath() want. The
      * directory exists by now, so this succeeds unless the tree is unwritable,
-     * in which case the unresolved string is still better than nothing. */
-    char real[PATH_MAX_LOCAL];
-    if (realpath(buf, real)) {
+     * in which case the unresolved string is still better than nothing.
+     * realpath(buf, NULL) lets libc allocate the buffer: Android's fortify
+     * headers reject a fixed-size buffer smaller than its PATH_MAX. */
+    char *real = realpath(buf, NULL);
+    if (real) {
         snprintf(s_save_dir, sizeof s_save_dir, "%s", real);
+        free(real);
     } else {
         char cwd[PATH_MAX_LOCAL];
         if (buf[0] != '/' && getcwd(cwd, sizeof cwd)) {

@@ -65,4 +65,9 @@ fi
 [ "$build_only" = 1 ] && exit 0
 
 cd "$BUILD_DIR" || exit 1
+# The binary itself defaults to headless (so scripted tests need no display);
+# the ordinary launchers open the SDL window unless headless is requested.
+if [ "${DAYTONA_HEADLESS:-0}" != "1" ]; then
+    export DAYTONA_INTERACTIVE=1
+fi
 exec ./daytona_recomp "$GAME_DIR"

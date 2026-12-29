@@ -163,10 +163,14 @@ mkdir -p "$STAGE_LIB"
 cp "$BIN" "$STAGE/daytona_recomp"
 cat > "$STAGE/run-daytona.sh" <<'RUN'
 #!/usr/bin/env bash
-# Launch daytona_recomp with the bundled SDL stack.
+# Launch daytona_recomp with the bundled SDL stack and a visible window.
 # Usage: ./run-daytona.sh [path/to/game-dir]
+#        DAYTONA_HEADLESS=1 ./run-daytona.sh [path/to/game-dir]   # no window
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export LD_LIBRARY_PATH="$HERE/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ "${DAYTONA_HEADLESS:-0}" != "1" ]; then
+    export DAYTONA_INTERACTIVE=1
+fi
 exec "$HERE/daytona_recomp" "$@"
 RUN
 chmod +x "$STAGE/daytona_recomp" "$STAGE/run-daytona.sh"
