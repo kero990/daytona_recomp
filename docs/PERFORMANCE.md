@@ -102,6 +102,22 @@ and `HLE_PACE_K=1` to see whether the board is guest-CPU-bound (in which case
 `k=1` changes nothing and `outside present` CPU per frame is high) or
 pacing/timer-bound.
 
+## Race ITAIL storm at `0x43E020` (fixed)
+
+A `linux-arm64` field log showed `ITAIL: unresolved VA 0x0043EBDB / 0x0043EC7D /
+0x0043EDC1 / 0x0043ED1F from 0x0043E020` flooding stderr with ~46 ms CPU outside
+present per frame. Root cause: `0x43E020` tail-jumps through a 4-entry jump table
+inline in `.text` at `0x43EBCB`; the four switch cases write vertex coordinates
+and end in `ret`, have no direct `call`ers, and were never lifted. Their absence
+corrupted HUD/quad vertex records (giant `P` icon covering the minimap) and cost
+an stderr `fprintf` on every dispatch miss.
+
+Fix: clean C handlers in `src/vm_handlers.c` registered through
+`hle_set_manual_lookup` → `recomp_lookup_manual` (checked before the generated
+dispatch table). No lift archive or `lift.lock.json` change is needed, so CI's
+WebDAV `gen.tar.gz` works unchanged. In a WSL 95 s scripted race this reduced
+unresolved `ITAIL` count from **3452 to 0** and removed the giant HUD icon.
+
 ## Next levers (from guest profiling)
 
 Guest `DAYTONA_PROFILE` run (50 frames per window) pointed at:

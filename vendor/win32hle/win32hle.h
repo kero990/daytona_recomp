@@ -407,6 +407,10 @@ typedef struct hle_menu_item {
 void hle_screen_menu(const hle_menu_item_t *items, int n, void (*chosen)(int id));
 int  hle_screen_menu_open(void);
 void hle_screen_menu_close(void);
+
+/* Optional project callback consulted by recomp_lookup_manual() before the
+ * generated dispatch table (for manually implemented unlifted guest targets). */
+void hle_set_manual_lookup(recomp_func_t (*cb)(uint32_t va));
 int  hle_screen_desktop(int *w, int *h);  /* the display's size (logical on a Mac); 0 headless */
 /* The display modes DirectDraw offers (ddraw.c), smallest first, with a
  * display of dw x dh among them (0 x 0: none); returns how many. */

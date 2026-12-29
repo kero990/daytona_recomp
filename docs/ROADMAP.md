@@ -75,7 +75,7 @@ for photos). It is behind mods because the loader is the hard half.
 
 | Item | State |
 | --- | --- |
-| `ITAIL: unresolved VA` near `0x43E020` | An indirect jump the lifter could not resolve. The race path survives it; it should be traced and either resolved or recorded as a guest jump table. |
+| `ITAIL: unresolved VA` near `0x43E020` | **Done.** `0x43E020` tail-jumps via `jmp eax` through a 4-entry inline jump table at `0x43EBCB` to four switch cases at `0x43EBDB` / `0x43EC7D` / `0x43ED1F` / `0x43EDC1` that push 8 `int16` coordinates from `0x484A6C..0x484A88` in cyclic rotations. No direct `call` names them, so the lifter omitted them and `RECOMP_ITAIL` misses skipped vertex data (giant `P`/HUD sprites, ~3,450 stderr lines per 95 s race). Clean C equivalents live in `src/vm_handlers.c` and are registered through `recomp_lookup_manual` (`hle_set_manual_lookup` in `host_lite.c`) without touching WebDAV lift archives or `lift.lock.json`. Race ITAIL count drops to 0. |
 | EAX reverb | 3D effects have distance and pan only. `dsound.c` could add a small reverb on the 3D bus. |
 | A full 8-lap race | Never run end to end; long-session stability (memory, audio drift) is unmeasured. |
 | Menu reflecting saved state | **Done.** `open_menu()` syncs ticks from the guest globals that `DAYTONA.INI` initializes and the game's `WM_COMMAND` handler keeps live (`ClipLevel` at `0x48AC30`, `Device` at `0x48ABB0`, detail levels, toggles), plus host state from `hle_screen_settings()`. Reading the file on open was avoided because the game only writes it at shutdown. |

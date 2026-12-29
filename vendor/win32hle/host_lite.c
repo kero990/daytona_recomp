@@ -253,7 +253,11 @@ recomp_func_t recomp_lookup(uint32_t va) {
     }
     return NULL;
 }
-recomp_func_t recomp_lookup_manual(uint32_t va) { (void)va; return NULL; }
+static recomp_func_t (*g_manual_lookup_cb)(uint32_t va);
+void hle_set_manual_lookup(recomp_func_t (*cb)(uint32_t)) { g_manual_lookup_cb = cb; }
+recomp_func_t recomp_lookup_manual(uint32_t va) {
+    return g_manual_lookup_cb ? g_manual_lookup_cb(va) : NULL;
+}
 
 /* --------------------------------------------------------- shim registry
  * Each shim gets a synthetic VA in a reserved range that no real image uses. */

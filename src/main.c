@@ -24,6 +24,7 @@
 #include "paths.h"
 #include "platform.h"
 #include "touch_pad.h"
+#include "vm_handlers.h"
 
 #if defined(__ANDROID__) || defined(DAYTONA_IOS)
 /* Android: SDLActivity loads libmain.so and dlsym()s "SDL_main". iOS: SDL
@@ -213,6 +214,8 @@ int main(int argc, char **argv)
         /* A tap of Alt or F10 opens the settings menu over the picture. */
         daytona_menu_install();
     }
+    /* Unconditional: the VM opcode handlers are needed even in headless runs. */
+    daytona_vm_handlers_init();
 
 #ifndef DAYTONA_MOBILE
     /* Browser-driven testing: accepts key events over a localhost socket and

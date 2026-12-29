@@ -170,6 +170,7 @@ if(DAYTONA_ENABLE_WIN32HLE AND GEN_SOURCES)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/paths.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/platform.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/touch_pad.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/vm_handlers.c"
     )
     if(NOT DAYTONA_MOBILE)
         # Development-only pieces: a localhost input socket and a frame
