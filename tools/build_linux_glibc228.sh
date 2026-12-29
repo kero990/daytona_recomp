@@ -92,7 +92,7 @@ EOF
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
-    ca-certificates curl xz-utils build-essential pkg-config patchelf \
+    ca-certificates curl xz-utils build-essential python3 pkg-config patchelf \
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
     libxinerama-dev libxfixes-dev libgl1-mesa-dev libasound2-dev \
     libpulse-dev libudev-dev libdbus-1-dev libwayland-dev libxkbcommon-dev

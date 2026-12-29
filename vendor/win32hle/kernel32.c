@@ -309,6 +309,7 @@ static void guest_sleep(uint32_t ms) {
     hle_block_begin();
     if (ms) usleep(ms * 1000u); else sched_yield();
     hle_block_end();
+    if (hle_wait_trace && ms) { hle_diag_sleep_n++; hle_diag_sleep_ms += ms; }
 }
 static void k_Sleep(void) { guest_sleep(A32(0)); RETV(1); }
 static void k_SleepEx(void) { guest_sleep(A32(0)); RET(0, 2); }

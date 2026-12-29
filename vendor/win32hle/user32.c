@@ -589,12 +589,42 @@ static void u_GetMessageA(void) {                        /* (msg, hwnd, min, max
 static void u_PeekMessageA(void) {                       /* (msg, hwnd, min, max, remove) */
     msg_t m;
     int remove = A32(4) & 1;
-    if (!next_message(&m, A32(1), A32(2), A32(3), remove)) {
+    static int mtrace = -1;
+    static unsigned long calls, found, rem_n, by_wm[16], wm_other, t0;
+    if (mtrace < 0) mtrace = getenv("HLE_MSGSTATS") != NULL;
+    int got = next_message(&m, A32(1), A32(2), A32(3), remove);
+    if (!got) {
         pump();
-        if (!next_message(&m, A32(1), A32(2), A32(3), remove)) RET(0, 5);
+        got = next_message(&m, A32(1), A32(2), A32(3), remove);
     }
-    put_msg(A32(0), &m);
-    RET(1, 5);
+    if (got) put_msg(A32(0), &m);
+    if (mtrace) {
+        calls++;
+        if (got) {
+            found++; if (remove) rem_n++;
+            unsigned id = m.message;
+            if (id == WM_PAINT) by_wm[0]++;
+            else if (id == WM_TIMER) by_wm[1]++;
+            else if (id == 0x0200u) by_wm[2]++;
+            else if (id == 0x0014u) by_wm[4]++;
+            else by_wm[15]++;
+        }
+    }
+    if (mtrace && (!t0 || hle_ticks_ms() - t0 >= 5000)) {
+        uint32_t now = hle_ticks_ms();
+        if (!t0) t0 = now;
+        else {
+            int nv = 0;
+            for (int i = 0; i < MAX_WIN; i++) if (g_win[i].used && g_win[i].inval && visible(&g_win[i])) nv++;
+            unsigned long dt = now - t0;
+            fprintf(stderr, "[peek] calls/s=%lu found/s=%lu | PAINT/s=%lu TIMER/s=%lu MOUSEMOVE/s=%lu ERASE/s=%lu other/s=%lu qn=%d inval_vis=%d\n",
+                    calls * 1000UL / dt, found * 1000UL / dt,
+                    by_wm[0] * 1000UL / dt, by_wm[1] * 1000UL / dt,
+                    by_wm[2] * 1000UL / dt, by_wm[4] * 1000UL / dt, by_wm[15] * 1000UL / dt, g_qn, nv);
+            t0 = now; calls = found = 0; memset(by_wm, 0, sizeof by_wm);
+        }
+    }
+    RET(got, 5);
 }
 static void u_WaitMessage(void) {
     msg_t m;

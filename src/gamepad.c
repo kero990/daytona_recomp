@@ -160,6 +160,12 @@ void daytona_gamepad_init(void) {
      * SIGTERM must end the process rather than become an SDL_QUIT event that a
      * headless boot has no event loop to consume. */
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+#if defined(__linux__) && !defined(__ANDROID__) && defined(SDL_HINT_JOYSTICK_DISABLE_UDEV)
+    /* Same as hle_screen_open: without a running udev daemon, SDL's udev
+     * backend re-dlopens libudev and opens a netlink monitor on every pump.
+     * Keep the non-udev evdev backend (gamepads still work). */
+    SDL_SetHint(SDL_HINT_JOYSTICK_DISABLE_UDEV, "1");
+#endif
     if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) {
         fprintf(stderr, "[pad] SDL: %s\n", SDL_GetError());
         return;

@@ -425,4 +425,15 @@ void     hle_com_AddRef(void);
 void     hle_com_Release(void);
 void     hle_guid_string(const uint8_t *guid, char *out);   /* 39 bytes: {...} */
 
+/* ---- optional wait diagnostics (HLE_WAITTRACE=1) ----
+ * Counts and accumulated milliseconds of the host waits a game frame hits,
+ * so a frame-rate bottleneck can be told apart from guest CPU work. */
+extern int hle_wait_trace;
+extern unsigned long hle_diag_vblank_n, hle_diag_vblank_ms;
+extern unsigned long hle_diag_sleep_n,  hle_diag_sleep_ms;
+extern unsigned long hle_diag_pace_n,   hle_diag_pace_ms;
+extern unsigned long hle_diag_render_n, hle_diag_render_ms;
+extern unsigned long hle_diag_pre_n,    hle_diag_pre_ms;
+extern unsigned long hle_diag_flip_n;
+
 #endif /* WIN32HLE_H */

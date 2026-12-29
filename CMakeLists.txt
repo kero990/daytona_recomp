@@ -20,6 +20,10 @@ set(DAYTONA_ORIGINAL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/game" CACHE PATH
 
 option(DAYTONA_ENABLE_WIN32HLE "Compile the portable win32hle runtime with the lift" ON)
 option(DAYTONA_SKIP_LIFT "Configure without the lifted code (host runtime only)" OFF)
+option(DAYTONA_FAST_MEMORY "Compile generated lift with non-volatile memory macros and -O2" ON)
+option(DAYTONA_LOCAL_REGS "Compile generated lift with local guest registers and a local x87 stack" ON)
+option(DAYTONA_PROFILE "Instrument guest function entries for HLE profiling" OFF)
+option(DAYTONA_FAST_DISPATCH "Cache indirect call targets and drop the icall trace ring (GCC/Clang)" ON)
 set(_DAYTONA_BASED_DEFAULT ON)
 if(ANDROID OR IOS)
     # Android arm64 kernels often give an app a 39-bit VA (16 TiB is outside
@@ -62,6 +66,23 @@ target_include_directories(daytona_recomp PRIVATE
 if(DAYTONA_BASED_MEMORY)
     target_compile_definitions(daytona_recomp PRIVATE RECOMP_MEM_BASE=${DAYTONA_MEM_BASE})
 endif()
+# RECOMP_LOCAL_REGS definitions are added in the GEN_SOURCES block below once
+# the lift has actually been transformed (Python 3 is required for the script).
+if(DAYTONA_FAST_DISPATCH AND NOT MSVC)
+    # pcrecomp's indirect-call resolver and trace ring default to settings that
+    # suit multi-threaded DOS hosts. win32hle runs lifted code one thread at a
+    # time under the machine lock and sets recomp_is_import, which are exactly
+    # the preconditions pcrecomp documents for these three switches.
+    target_compile_definitions(daytona_recomp PRIVATE
+        RECOMP_NO_ICALL_TRACE RECOMP_RESOLVE_CACHE=8192 RECOMP_ICALL_SITE_CACHE)
+endif()
+if(DAYTONA_PROFILE AND NOT DAYTONA_LOCAL_REGS)
+    message(FATAL_ERROR "DAYTONA_PROFILE requires DAYTONA_LOCAL_REGS=ON")
+endif()
+if(DAYTONA_PROFILE)
+    target_compile_definitions(daytona_recomp PRIVATE DAYTONA_PROFILE)
+    target_sources(daytona_recomp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/prof.c")
+endif()
 
 # Baked-in default for the game directory, so a build configured against one
 # copy of the game runs with no arguments at all.
@@ -73,8 +94,44 @@ file(GLOB GEN_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/
 
 if(GEN_SOURCES)
     include("${PCRECOMP}/cmake/pcrecomp_gen.cmake")
-    pcrecomp_gen_sources(daytona_recomp DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen"
-        OPTIONS -g1)
+    set(_gen_dir "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen")
+    set(_use_local_regs OFF)
+    if(DAYTONA_LOCAL_REGS)
+        # Older lifts have register-global prologues; upgrade a copy of the
+        # generated C at configure time so private gen.tar.gz deps work as-is.
+        find_package(Python3 COMPONENTS Interpreter QUIET)
+        if(Python3_Interpreter_FOUND)
+            set(_cand "${CMAKE_CURRENT_BINARY_DIR}/gen_local")
+            execute_process(
+                COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tools/local_regs.py"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen" --out "${_cand}"
+                RESULT_VARIABLE _local_regs_rc
+                OUTPUT_VARIABLE _local_regs_out
+                ERROR_VARIABLE _local_regs_err)
+            if(_local_regs_rc EQUAL 0)
+                set(_gen_dir "${_cand}")
+                set(_use_local_regs ON)
+                message(STATUS "local_regs: enabled")
+            else()
+                message(WARNING "local_regs transform failed, using original lift: ${_local_regs_err}")
+            endif()
+        else()
+            message(WARNING "Python3 not found: building lift without RECOMP_LOCAL_REGS")
+        endif()
+    endif()
+    if(_use_local_regs)
+        target_compile_definitions(daytona_recomp PRIVATE
+            RECOMP_LOCAL_REGS RECOMP_X87_LOCAL RECOMP_X87_RING)
+        target_include_directories(daytona_recomp BEFORE PRIVATE "${_gen_dir}")
+    endif()
+    # -include pulls in recomp_types.h + the optional fast-memory/profile
+    # hooks before the generated source; -O2 overrides pcrecomp_gen.cmake's -O0.
+    set(_gen_opts -g1 -include "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/fast_mem.h")
+    if(DAYTONA_FAST_MEMORY)
+        list(APPEND _gen_opts -O2 -fno-strict-aliasing)
+    endif()
+    pcrecomp_gen_sources(daytona_recomp DIR "${_gen_dir}" OPTIONS ${_gen_opts})
 elseif(NOT DAYTONA_SKIP_LIFT)
     # The recompiled code is generated from the player's own EXE, so it cannot be
     # in the repository. Say so here rather than failing at link time with a wall

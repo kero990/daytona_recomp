@@ -249,6 +249,18 @@ DAYTONA_CD_DIR=$PWD/work/testcd ./daytona_recomp /path/to/daytona_usa
 
 细节、旋钮和验证方法见 [`docs/AUDIO.md`](docs/AUDIO.md)。
 
+## 性能与帧率诊断
+
+生成代码默认用 `-O2`（`may_alias` 非 volatile 内存访问）+ 本地 guest 寄存器/x87 栈编译，间接调用开启目标缓存并去掉调试环写内存；SDL 事件泵做了 125 Hz 节流（Win32 `PeekMessage` 循环不再每次都泵 SDL），Linux 下默认关闭 SDL 的 udev 手柄后端以避免无 udev 守护进程机器上每次泵事件都重新 `dlopen(libudev)`（手柄仍走 `/dev/input` 枚举）。
+
+排查帧率问题可直接加环境变量看日志：
+
+```sh
+HLE_PRESENTTRACE=1 HLE_CPUPROBE=1 ./run-daytona.sh /path/to/daytona_usa
+```
+
+`HLE_PACE_K=1` 可临时取消节拍睡眠测 guest 自身翻页率；`docs/PERFORMANCE.md` 有完整选项表、诊断开关说明和热点分析。
+
 ## 没有显示器 / 想用浏览器玩
 
 ```sh
@@ -292,7 +304,7 @@ tools/build_android.sh / build_ios.sh  移动端构建
 tools/ci_deps.py            CI 依赖拉取（WebDAV）与 lock 校验
 tools/                     抓帧、音频、遥控、分析脚本
 .github/workflows/ci.yml   四平台构建 + tag 发布
-docs/                      AUDIO.md、MENU.md、INTERACTIVE.md、BUILD-MOBILE.md、TOOLCHAIN.md、CI.md、ROADMAP.md
+docs/                      AUDIO.md、MENU.md、INTERACTIVE.md、BUILD-MOBILE.md、TOOLCHAIN.md、CI.md、ROADMAP.md、PERFORMANCE.md
 ```
 
 ## 环境变量

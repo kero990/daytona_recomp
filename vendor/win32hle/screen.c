@@ -31,6 +31,14 @@
 #include <emscripten.h>
 #endif
 
+int hle_wait_trace = -1;
+unsigned long hle_diag_vblank_n, hle_diag_vblank_ms;
+unsigned long hle_diag_sleep_n,  hle_diag_sleep_ms;
+unsigned long hle_diag_pace_n,   hle_diag_pace_ms;
+unsigned long hle_diag_render_n, hle_diag_render_ms;
+unsigned long hle_diag_pre_n,    hle_diag_pre_ms;
+unsigned long hle_diag_flip_n;
+
 /* Per-texture scale modes arrived in SDL 2.0.12. Older distro packages (e.g.
  * SDL 2.0.10) only have the global SDL_HINT_RENDER_SCALE_QUALITY, set before
  * renderer creation in hle_screen_open(); keep building there by making the
@@ -253,15 +261,17 @@ static void pace(void) {
     static uint64_t last_call;
     static double ema;
     static int lower;
-    int k = g_pace_k;
+    int k = g_pace_k, want = 0;
+    double work = 0;
     SDL_DisplayMode dm;
     int hz = SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(g_win), &dm) == 0 && dm.refresh_rate > 0 ? dm.refresh_rate : 60;
     double freq = (double)SDL_GetPerformanceFrequency(), period = 1.0 / hz;
     uint64_t now = SDL_GetPerformanceCounter();
     if (g_paced_back) {
-        double work = (double)(now - g_paced_back) / freq;  /* the game's time since the last frame went out */
+        work = (double)(now - g_paced_back) / freq;  /* the game's time since the last frame went out */
         if (work < 0.1) ema = ema > 0 ? 0.9 * ema + 0.1 * work : work;   /* longer: a load, not a frame */
-        int want = (int)ceil(ema / period - 0.1), most = hz / 20 > 1 ? hz / 20 : 1;   /* never under 20 a second */
+        want = (int)ceil(ema / period - 0.1);
+        int most = hz / 20 > 1 ? hz / 20 : 1;   /* never under 20 a second */
         static int max_fps = -1;
         if (max_fps < 0) { const char *e = getenv("HLE_MAX_FPS"); max_fps = e ? atoi(e) : 60; }
         int least = max_fps > 0 ? (int)(hz / (double)max_fps + 0.25) : 1;
@@ -271,8 +281,12 @@ static void pace(void) {
         if (want > k) k = want, lower = 0;
         else if (want < k && ++lower * k >= hz) k = want, lower = 0;  /* a second of frames that fit */
         else if (want >= k) lower = 0;
+        static int forced_k = -2;
+        if (forced_k == -2) { const char *fk = getenv("HLE_PACE_K"); forced_k = fk ? atoi(fk) : -1; }
+        if (forced_k >= 1) k = forced_k;
         uint64_t due = last_call + (uint64_t)(k * period * freq);
         if (now < due && due - now < (uint64_t)freq) {
+            uint64_t before_wait = now;
             hle_block_begin();
             uint64_t spin = (uint64_t)(0.0002 * freq);   /* sleep to 0.2 ms short, then spin: sleeps overshoot */
             if (due - now > spin) {
@@ -282,13 +296,24 @@ static void pace(void) {
             }
             while (SDL_GetPerformanceCounter() < due) {}
             hle_block_end();
+            if (hle_wait_trace) { hle_diag_pace_n++; hle_diag_pace_ms += (unsigned long)((due - before_wait) * 1000.0 / freq); }
             now = due;
         }
     }
+    static int ptrace = -1, pcalls;
+    if (ptrace < 0) ptrace = getenv("HLE_PACETRACE") != NULL;
+    if (ptrace && g_paced_back && (++pcalls % 20) == 0)
+        fprintf(stderr, "[pace] game=%.2f ms ema=%.2f want=%d k=%d hz=%d\n",
+                work * 1000.0, ema * 1000.0, want, k, hz);
     last_call = now;
     g_pace_k = k, g_pace_hz = hz;
 }
 /* flip: the game flipped, and this frame is shown, paced (pace). */
+static double monotonic_ms(clockid_t id) {
+    struct timespec ts;
+    clock_gettime(id, &ts);
+    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
+}
 static void present(int flip) {
     const uint8_t *px;
     const uint32_t *pal;
@@ -296,6 +321,9 @@ static void present(int flip) {
     unsigned seq;
     pal = NULL;
     if (!hle_dd_frame(&px, &w, &h, &pitch, &bpp, &pal, &seq) && !hle_gdi_window_frame(&px, &w, &h, &pitch, &bpp, &seq)) return;
+    static double entry_w, entry_c;
+    entry_w = monotonic_ms(CLOCK_MONOTONIC);
+    entry_c = monotonic_ms(CLOCK_THREAD_CPUTIME_ID);
     uint32_t now = hle_ticks_ms();
     g_src_w = w, g_src_h = h;
     if (!flip && seq == g_shown_seq && now - g_last_present < 250) return;
@@ -449,12 +477,25 @@ static void present(int flip) {
         SDL_SetRenderDrawBlendMode(g_ren, SDL_BLENDMODE_NONE);
     }
     if (g_menu_depth) menu_draw();
+    uint64_t diag_t1 = hle_wait_trace ? SDL_GetPerformanceCounter() : 0;
     if (flip) pace();
+    uint64_t diag_t2 = hle_wait_trace ? SDL_GetPerformanceCounter() : 0;
     SDL_RenderPresent(g_ren);
+    if (hle_wait_trace) {
+        double f = (double)SDL_GetPerformanceFrequency();
+        if (g_paced_back && diag_t1 > g_paced_back) {
+            hle_diag_pre_n++;
+            hle_diag_pre_ms += (unsigned long)((diag_t1 - g_paced_back) * 1000.0 / f);
+        }
+        hle_diag_render_n++;
+        hle_diag_render_ms += (unsigned long)((SDL_GetPerformanceCounter() - diag_t2) * 1000.0 / f);
+    }
     if (flip) g_paced_back = SDL_GetPerformanceCounter();
     static int trace = -1;
     static uint32_t t0, prev, shown, flips, worst, late;
+    if (hle_wait_trace < 0) hle_wait_trace = getenv("HLE_WAITTRACE") != NULL;
     if (trace < 0) trace = getenv("HLE_PRESENTTRACE") != NULL;
+    if (hle_wait_trace && flip) hle_diag_flip_n++;
     if (trace) {                                         /* HLE_PRESENTTRACE: frames shown a second, and the longest wait */
         uint32_t t = hle_ticks_ms();
         if (prev && t - prev > worst) worst = t - prev;
@@ -464,8 +505,28 @@ static void present(int flip) {
         else if (t - t0 >= 5000) {
             fprintf(stderr, "[screen] %.1f frames shown/s (%u of them flips), longest gap %u ms; flips held %d of %d Hz, %u late\n",
                     shown * 1000.0 / (t - t0), flips, worst, g_pace_k, g_pace_hz, late);
+            if (hle_wait_trace)
+                fprintf(stderr, "[wait] flips=%lu pre=%lu/%lums pace=%lu/%lums render=%lu/%lums vblank=%lu/%lums sleep=%lu/%lums\n",
+                        hle_diag_flip_n, hle_diag_pre_n, hle_diag_pre_ms,
+                        hle_diag_pace_n, hle_diag_pace_ms, hle_diag_render_n, hle_diag_render_ms,
+                        hle_diag_vblank_n, hle_diag_vblank_ms, hle_diag_sleep_n, hle_diag_sleep_ms);
             t0 = t, shown = flips = worst = late = 0;
         }
+    }
+    static int cpuprobe = -1;
+    if (cpuprobe < 0) cpuprobe = getenv("HLE_CPUPROBE") != NULL;
+    if (cpuprobe && flip) {
+        static double prev_exit_w, prev_exit_c, iw, ic, ow, oc;
+        double end_w = monotonic_ms(CLOCK_MONOTONIC), end_c = monotonic_ms(CLOCK_THREAD_CPUTIME_ID);
+        iw += end_w - entry_w; ic += end_c - entry_c;
+        if (prev_exit_w > 0) { ow += entry_w - prev_exit_w; oc += entry_c - prev_exit_c; }
+        static int nflip;
+        if (++nflip % 100 == 0) {
+            fprintf(stderr, "[cpup] per flip: in_present cpu=%.2f wall=%.2f ms | outside present cpu=%.2f wall=%.2f ms\n",
+                    ic / 100, iw / 100, oc / 100, ow / 100);
+            iw = ic = ow = oc = 0;
+        }
+        prev_exit_w = end_w; prev_exit_c = end_c;
     }
 }
 
@@ -862,7 +923,19 @@ void hle_screen_pump(void) {
 #endif
     SDL_Event e;
     if (g_win) update_cursor();
-    while (g_win && SDL_PollEvent(&e)) {
+    /* SDL_PollEvent calls SDL_PumpEvents on EVERY invocation (X11 round trip
+     * + udev poll + gamepad scan, ~0.5 ms here, and it retries a failed
+     * libudev load every time on hosts without udev). A Win32 PeekMessage
+     * loop can pump hundreds of times a frame, so throttle SDL_PumpEvents to
+     * 125 Hz and drain SDL's queue with SDL_PeepEvents (which does not pump)
+     * on every message-loop turn. */
+    static uint32_t last_pump;
+    uint32_t now_ms = hle_ticks_ms();
+    if ((int32_t)(now_ms - last_pump) >= 8) {
+        SDL_PumpEvents();
+        last_pump = now_ms;
+    }
+    while (g_win && SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0) {
 #ifdef __EMSCRIPTEN__
         if (getenv("RA2_INPUT_TRACE") || g_input_trace) {
             if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) fprintf(stderr, "[input] key %s scancode %d repeat %d\n", e.type == SDL_KEYDOWN ? "down" : "up", e.key.keysym.scancode, e.key.repeat);
@@ -1016,6 +1089,15 @@ int hle_screen_open(const char *title, int fullscreen, int headless) {
     hle_gdi_window_hook = present_gdi;                   /* a GDI game's blit shows, pumping or not (a loading bar) */
     if (headless) return 0;
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");      /* SIGINT and SIGTERM end the process: SDL would make them a close the game can refuse */
+#if defined(__linux__) && !defined(__ANDROID__) && defined(SDL_HINT_JOYSTICK_DISABLE_UDEV)
+    /* On Linux without a running udev daemon (WSL, containers, minimal arm64
+     * boards) SDL's udev joystick backend fails to open its netlink monitor
+     * and retries on EVERY SDL_PumpEvents: full libudev dlopen + socket +
+     * mmap/munmap ~125 times a second. The non-udev backend still enumerates
+     * /dev/input/event* gamepads normally. SDL_SetHint (not _OVERRIDE) lets a
+     * user-set SDL_JOYSTICK_DISABLE_UDEV environment variable win. */
+    SDL_SetHint(SDL_HINT_JOYSTICK_DISABLE_UDEV, "1");
+#endif
 #if defined(__ANDROID__) || defined(DAYTONA_IOS)
     /* The game is landscape-only. Without this hint SDL's Android backend
      * calls setOrientation(w, h, resizable=true, hint="") and picks

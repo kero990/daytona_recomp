@@ -15,6 +15,7 @@ config/import_bridge.csv
 
 # Scratch and build artifacts
 build/
+build-*/
 out/
 dist/
 work/

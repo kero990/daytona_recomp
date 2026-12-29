@@ -60,7 +60,8 @@ static uint32_t mouse_lparam(int x, int y) { return ((uint32_t)(y & 0xFFFF) << 1
 void hle_present_pump(void) {
     uint32_t hwnd = hle_first_hwnd();
     SDL_Event e;
-    while (SDL_PollEvent(&e)) {
+    SDL_PumpEvents();
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0) {
         switch (e.type) {
         case SDL_QUIT:
             hle_post_message(0, WM_QUIT, 0, 0);

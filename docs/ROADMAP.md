@@ -3,6 +3,15 @@
 What is planned, in the order it makes sense, with the state of each piece.
 Nothing here is promised; it is a list with reasons.
 
+## 0. Performance
+
+The port is CPU-bound in lifted guest code on real hardware (arm64 reported at
+~15 flips/s). The `-O2` + local-register/may-alias lift build, indirect-call
+resolution caches, the throttled SDL event pump and the Linux udev hint are in;
+`docs/PERFORMANCE.md` documents how to measure on the target board and the next
+native-replacement targets (`__ftol` at `0x00460638`, `timeGetTime` wrapper at
+`0x00415150`).
+
 ## 1. Display: real resolution control
 
 Today the picture is 640x480, scaled by the runtime with a filter chosen in the
