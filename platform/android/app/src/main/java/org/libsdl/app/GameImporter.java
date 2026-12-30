@@ -386,7 +386,7 @@ public final class GameImporter {
     private static void unzipSaf(ContentResolver cr, Uri zipUri, File dst) throws Exception {
         InputStream raw = cr.openInputStream(zipUri);
         if (raw == null) throw new Exception("无法读取所选 ZIP 文件");
-        ZipInputStream zin = new ZipInputStream(new BufferedInputStream(raw), 65536);
+        ZipInputStream zin = new ZipInputStream(new BufferedInputStream(raw, 65536));
         int entries = 0, files = 0;
         long total = 0;
         byte[] buf = new byte[65536];
