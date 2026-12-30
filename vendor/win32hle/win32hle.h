@@ -408,6 +408,16 @@ void hle_screen_menu(const hle_menu_item_t *items, int n, void (*chosen)(int id)
 int  hle_screen_menu_open(void);
 void hle_screen_menu_close(void);
 
+/* Optional native menu UI (Android/iOS drawer).  When installed and open()
+ * returns nonzero, it replaces the SDL popup menu; is_open() < 0 means the
+ * backend did not handle state queries and falls back to the SDL menu. */
+typedef struct hle_menu_backend {
+    int (*open)(const hle_menu_item_t *items, int n, void (*chosen)(int id));
+    int (*is_open)(void);
+    void (*close)(void);
+} hle_menu_backend_t;
+void hle_screen_set_menu_backend(const hle_menu_backend_t *backend);
+
 /* Optional project callback consulted by recomp_lookup_manual() before the
  * generated dispatch table (for manually implemented unlifted guest targets). */
 void hle_set_manual_lookup(recomp_func_t (*cb)(uint32_t va));

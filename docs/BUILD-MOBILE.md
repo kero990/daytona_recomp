@@ -103,11 +103,21 @@ adb install -r platform/android/app/build/outputs/apk/debug/app-debug.apk
 adb logcat -s SDL daytona_recomp DEBUG
 ```
 
-- 首次启动没有游戏文件时，`GameImporter.java` 调系统目录选择器（SAF，无需存储权限），
-  选中包含 `DAYTONA.EXE` 与 `RES_USA.DLL` 的文件夹（请连同旁边的 `.BIN`/`.BMP`/`.FNT`/
-  `DAYTONA.INI` 一起放在该目录），后台递归复制到
-  `Android/data/com.daytona.recomp/files/game/`（先写 `game.import` 再改名）。
+- 启动时检测游戏文件完整性（`DAYTONA.EXE`、`RES_USA.DLL`、`COURSE0.BIN` 必需；
+  `DAYTONA.INI` 和 `DAYTONA.DAT` 由游戏首次运行自动生成，不作门槛；文件名大小写不敏感）。
+  缺失或不完整时弹出原生导入对话框，可选两种方式（SAF，无需存储权限）：
+  - **选择文件夹**：调系统目录选择器（`ACTION_OPEN_DOCUMENT_TREE`）递归复制；
+  - **选择 ZIP 包**：调系统文件选择器（`ACTION_OPEN_DOCUMENT`），用 `ZipInputStream`
+    流式解压（CRC32 校验、`..` 路径穿越拦截、跳过 `__MACOSX`/`.DS_Store`、限制解压体积），
+    ZIP 里带一层外层目录也可以自动展平。
+- 导入先写入 `Android/data/com.daytona.recomp/files/game.import`，校验齐全后才替换 `game/`；
+  旧的 `game/` 先改名 `game.old` 备份，失败自动回滚，非破坏式更新。导入失败对话框会显示原因
+  并允许直接重试，不会直接退出游戏；只有点“退出”才结束进程。
 - 也可以提前 `adb push` 到该目录；`src/platform.c` 会连同 `game/<子目录>/` 一起查找。
+- 菜单：触屏 `MENU` / 手柄 Start / 键盘 `F10` 打开的是 Android 原生左侧抽屉（`NativeMenu.java`，
+  纯 framework 控件，无 androidx 依赖），子页在抽屉内推入，实体返回键逐级返回。菜单树由
+  `src/native_menu.c` 序列化为 JSON 交给 Java，点击结果只把整数 id 投进无锁队列，在游戏循环里
+  调 `chosen(id)`。系统语言为中文时显示中文文案（`src/menu_i18n.c`），字体直接用系统默认字体。
 - 存档与设置写到 `Android/data/com.daytona.recomp/files/daytona_recomp/`。
 - CD 音乐可选：把 WAV 音轨放到游戏目录的 `cdda/`。
 
@@ -149,8 +159,10 @@ cmake --build build-ios --config Release -- \
 - `platform/ios/Assets.xcassets`：本工程自己生成的棋盘旗图标（全套 iPhone/iPad 尺寸 +
   1024 营销图标，`tools/make_icons.py`），CMake 以 `ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon`
   交给 Xcode 的 `actool`。
-- `platform/ios/daytona_ios_ui.m`（ARC）：导入引导页、`stderr → Documents/daytona.log`、
-  虚拟按键覆盖层。
+- `platform/ios/daytona_ios_ui.m`（ARC）：导入引导页（可直接选文件夹或 ZIP 包导入）、
+  `stderr → Documents/daytona.log`、虚拟按键覆盖层。
+- `platform/ios/daytona_ios_menu.m`（ARC）：原生左侧抽屉菜单，内嵌 `UINavigationController`
+  与 `UITableView`（系统字体自动回退苹方），页栈、返回按钮与右滑返回手势都由系统处理。
 - `CMakeLists.txt`：`IOS` 时 `enable_language(OBJC)`、`MACOSX_BUNDLE` 属性、链接
   `libSDL2main.a`（静态 SDL2 的 UIKit `main()`）与 `UIKit/Foundation/...` 框架。
 
@@ -159,16 +171,17 @@ cmake --build build-ios --config Release -- \
 1. 用 **TrollStore** 直接装 `dist/Daytona-ios-unsigned.ipa`（TrollStore 在设备上伪签名，
    无需 Mac/证书），或用 AltStore / Sideloadly 等自签工具；有自己的开发者证书时也可用
    Xcode 打开 `build-ios` 的工程配置签名。
-2. 首次启动若 `Documents` 里没有可用游戏文件，`src/platform.c` 会调用
-   `daytona_ios_show_import_guide()` 显示原生导入页（“打开‘文件’App” / “重新检查” / “退出”），
-   并显示具体缺失项。
+2. 首次启动若 `Documents` 里没有完整游戏文件，`src/platform.c` 会调用
+   `daytona_ios_show_import_guide()` 显示原生导入页，并显示具体缺失项。
 3. 导入方式（任选）：
-   - iPhone/iPad：“文件”App → 浏览 → 我的 iPhone/iPad → **Daytona** → 拷入全部游戏文件；
-   - macOS：访达 → 设备 → 文件 → Daytona → 拖入；
-   - Windows：iTunes → 设备 → 文件共享 → Daytona。
-4. `Documents/`、`Documents/game/` 或 `Documents/<任意一层子目录>/` 都会被识别，要求：
-   `DAYTONA.EXE`、`RES_USA.DLL`、`DAYTONA.INI`、`COURSE0.BIN` 等数据文件（与桌面版同一份
-   安装目录，整体拷入即可）。拷贝完回到应用点“重新检查”，无需重启。
+   - 点页面上的 **“选择游戏文件夹”** 或 **“选择 ZIP 包”** 直接通过系统文档选择器导入：
+     后台复制/解压（ZIP 走 `src/game_zip.c` 的 C 解压器，CRC32 校验）到暂存目录，校验齐全后
+     非破坏式替换到 `Documents/game/`，失败原地显示错误原因可立即重选；
+   - 手动拷贝：iPhone/iPad 用“文件”App → 我的 iPhone/iPad → **Daytona** 拷入；或 macOS 访达
+     文件共享 / Windows iTunes 文件共享拖入，然后点“重新检查”。
+4. `Documents/`、`Documents/game/` 或 `Documents/<任意一层子目录>/` 都会被识别（大小写不敏感），
+   要求 `DAYTONA.EXE`、`RES_USA.DLL`、`COURSE0.BIN` 存在；`DAYTONA.INI`、`DAYTONA.DAT` 自动生成，
+   不要求导入。菜单打开时触屏按钮自动隐藏；菜单文案跟随系统语言（中文系统显示中文）。
 5. 存档与设置在 `Documents/daytona_recomp/`（`src/paths.c` + overlay），启动日志在
    `Documents/daytona.log`。CD 音乐可选：把 WAV 放在游戏目录的 `cdda/`。
 

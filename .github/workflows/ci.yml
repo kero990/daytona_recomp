@@ -49,6 +49,7 @@ jobs:
         run: |
           bash tools/touch_pad_check.sh
           bash tools/ios_platform_check.sh
+          bash tools/native_menu_check.sh
 
   linux:
     name: linux-${{ matrix.arch }} (Debian 10, glibc 2.28)

@@ -680,6 +680,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         if (SDLActivity.mBrokenLibraries) {
            return false;
         }
+        if (NativeMenu.onKeyEvent(this, event)) {
+            return true;
+        }
 
         int keyCode = event.getKeyCode();
         // Ignore certain special keys so they're handled by Android
@@ -1849,11 +1852,24 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     /* --- first-run game data import (GameImporter.java) -------------------
      * Called from native code (src/platform.c) through JNI. */
     public static void requestGameImport() {
-        GameImporter.requestImport(mSingleton);
+        GameImporter.requestImport(mSingleton, null);
+    }
+
+    public static void requestGameImport(String reason) {
+        GameImporter.requestImport(mSingleton, reason);
     }
 
     public static int gameImportState() {
         return GameImporter.getState();
+    }
+
+    /* --- native settings drawer (NativeMenu.java / src/native_menu.c) ------- */
+    public static void nativeMenuShow(final String json) {
+        NativeMenu.show(mSingleton, json);
+    }
+
+    public static void nativeMenuHide() {
+        NativeMenu.hide(mSingleton);
     }
 
     @Override

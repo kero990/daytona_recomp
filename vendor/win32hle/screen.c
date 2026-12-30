@@ -749,9 +749,18 @@ static void menu_draw(void) {
     }
 }
 
+static const hle_menu_backend_t *g_menu_backend;
+void hle_screen_set_menu_backend(const hle_menu_backend_t *backend) { g_menu_backend = backend; }
+
 #ifndef __EMSCRIPTEN__
-int hle_screen_menu_open(void) { return g_menu_depth > 0; }
-void hle_screen_menu_close(void) { if (g_menu_depth) menu_close(); }
+int hle_screen_menu_open(void) {
+    if (g_menu_backend) { int r = g_menu_backend->is_open ? g_menu_backend->is_open() : -1; if (r >= 0) return r; }
+    return g_menu_depth > 0;
+}
+void hle_screen_menu_close(void) {
+    if (g_menu_backend && g_menu_backend->close) { g_menu_backend->close(); return; }
+    if (g_menu_depth) menu_close();
+}
 #endif
 
 /* The size of the display the window is on (the first, before it opens):
@@ -855,6 +864,8 @@ static void web_menu_poll(void) {
 #ifndef __EMSCRIPTEN__
 void hle_screen_menu(const hle_menu_item_t *items, int n, void (*chosen)(int id)) {
     int pw, ph, ww, wh, mx, my;
+    if (g_menu_backend && g_menu_backend->open && items && n > 0 &&
+        g_menu_backend->open(items, n, chosen)) return;
     if (!g_ren || !items || n <= 0) return;
     SDL_GetRendererOutputSize(g_ren, &pw, &ph);
     SDL_GetWindowSize(g_win, &ww, &wh);
@@ -985,6 +996,16 @@ void hle_screen_pump(void) {
         /* A host key-capture mode (key rebinding) sees keys before menu navigation. */
         if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && hle_screen_capture_hook &&
             hle_screen_capture_hook((int)e.key.keysym.scancode, e.type == SDL_KEYDOWN)) continue;
+        if (g_menu_backend && hle_screen_menu_open()) {
+            /* Native drawer is up: it owns input, never let keys reach the game. */
+            if (e.type == SDL_KEYDOWN) {
+                SDL_Scancode sc = e.key.keysym.scancode;
+                if (!hle_screen_key_hook || !hle_screen_key_hook((int)sc, 1)) {
+                    if (sc == SDL_SCANCODE_ESCAPE) hle_screen_menu_close();
+                }
+            }
+            continue;
+        }
         if (g_menu_depth && menu_event(&e)) continue;
         if (g_menu_eat_up && e.type == SDL_MOUSEBUTTONUP) { g_menu_eat_up = 0; continue; }
         switch (e.type) {

@@ -165,8 +165,11 @@ if(DAYTONA_ENABLE_WIN32HLE AND GEN_SOURCES)
     set(HOST_EXTRA_SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/src/crash_report.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/game_menu.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/game_zip.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/gamepad.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/input_bridge.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/menu_i18n.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/native_menu.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/paths.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/platform.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/touch_pad.c"
@@ -264,6 +267,8 @@ if(DAYTONA_ENABLE_WIN32HLE AND GEN_SOURCES)
     if(ANDROID)
         target_link_libraries(daytona_recomp PRIVATE android log)
     endif()
+    # game_zip.c (classic ZIP inflate + CRC32) uses zlib on all targets.
+    target_link_libraries(daytona_recomp PRIVATE z)
     if(NOT MSVC AND NOT APPLE)
         target_link_libraries(daytona_recomp PRIVATE m)
         # Keep symbols in the dynamic table so crash_report.c can name the
@@ -287,8 +292,9 @@ if(IOS)
     # Native UIKit helpers: import guide, touch controls and stderr ->
     # Documents/daytona.log (platform/ios/daytona_ios_ui.m, ARC).
     set(_daytona_ios_ui "${CMAKE_CURRENT_SOURCE_DIR}/platform/ios/daytona_ios_ui.m")
-    target_sources(daytona_recomp PRIVATE "${_daytona_ios_ui}")
-    set_source_files_properties("${_daytona_ios_ui}" PROPERTIES
+    set(_daytona_ios_menu "${CMAKE_CURRENT_SOURCE_DIR}/platform/ios/daytona_ios_menu.m")
+    target_sources(daytona_recomp PRIVATE "${_daytona_ios_ui}" "${_daytona_ios_menu}")
+    set_source_files_properties("${_daytona_ios_ui}" "${_daytona_ios_menu}" PROPERTIES
         COMPILE_FLAGS "-fobjc-arc")
     # App icon: asset catalog compiled by Xcode's actool into Assets.car; the
     # Info.plist selects it with CFBundleIconName=AppIcon.

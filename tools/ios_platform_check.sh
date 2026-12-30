@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Desktop self-check for the iOS platform logic in src/platform.c.
+# Desktop self-check for src/platform.c (iOS path) and src/game_zip.c.
 #
-# Compiles src/platform.c + src/paths.c with -DDAYTONA_IOS against a stub of
-# the Objective-C UI (daytona_ios_log_init / daytona_ios_show_import_guide)
-# and checks: Documents/<files>, Documents/game/, case-insensitive names,
-# incomplete-copy reasons, retry-after-copy and quit.
+#  - Compiles src/platform.c + src/paths.c with -DDAYTONA_IOS against a stub UIKit
+#    guide: Documents/ and Documents/game/ lookup, case-insensitive names,
+#    COURSE0.BIN required, DAYTONA.INI optional, retry and quit.
+#  - Generates real ZIPs with Python (stored + deflate, nested wrapper folder,
+#    __MACOSX junk, zip-slip ../ entry, corrupted CRC) and verifies
+#    daytona_extract_zip() behaviour.
 #
 # Usage: tools/ios_platform_check.sh
 set -euo pipefail
@@ -25,7 +27,7 @@ cat > "$TMP/test.c" <<'C'
 
 static int g_guide_calls;
 static int g_allow_retry = 1;
-static int g_fix_mode;           /* 1: complete docs, 2: add COURSE0, 3: add INI, 0: nothing */
+static int g_fix_mode;
 static char g_reason[512];
 static char g_docs[1024];
 
@@ -46,15 +48,14 @@ int daytona_ios_show_import_guide(const char *docs, const char *reason)
     if (!g_allow_retry)
         return 0;
     if (g_fix_mode == 1) {
-        /* lower-case names on purpose: the port must match as Windows did */
         touch(docs, "daytona.exe", "x");
         touch(docs, "res_usa.dll", "x");
-        touch(docs, "daytona.ini", "[Input]\n");
         touch(docs, "course0.bin", "x");
+        /* no daytona.ini on purpose: game generates it */
     } else if (g_fix_mode == 2) {
         touch(docs, "COURSE0.BIN", "x");
-    } else if (g_fix_mode == 3) {
-        touch(docs, "DAYTONA.INI", "[Input]\n");
+    } else if (g_fix_mode == 4) {
+        touch(docs, "res_usa.dll", "x");
     }
     g_fix_mode = 1;
     return 1;
@@ -74,40 +75,45 @@ int main(void)
     snprintf(sub, sizeof sub, "%s/Documents/game", home);
     mkdir(docs, 0755);
 
-    /* 1. Empty Documents: guide shown, user copies (all lower-case), retry. */
+    /* 1. Empty Documents: guide shown, user copies EXE+DLL+COURSE0 (no INI), retry. */
     g_guide_calls = 0; g_fix_mode = 1; g_allow_retry = 1;
     got = daytona_platform_game_dir();
     CHECK(g_guide_calls == 1, "guide shown for empty Documents");
-    CHECK(got && !strcmp(got, docs), "files under Documents/ found after retry");
-    CHECK(strstr(g_reason, "Documents") != NULL, "reason names Documents");
+    CHECK(got && !strcmp(got, docs), "complete files without INI accepted after retry");
 
-    /* 2. Missing data file: the guide gets the specific reason, retry succeeds. */
+    /* 2. Missing COURSE0.BIN: specific reason, retry succeeds. */
     snprintf(p, sizeof p, "%s/course0.bin", docs);
     unlink(p);
     g_guide_calls = 0; g_fix_mode = 2; g_allow_retry = 1;
     got = daytona_platform_game_dir();
-    CHECK(g_guide_calls == 1, "guide shown for incomplete copy");
-    CHECK(strstr(g_reason, "COURSE0.BIN") != NULL, "reason names the missing data file");
-    CHECK(got && !strcmp(got, docs), "complete after retry");
+    CHECK(g_guide_calls == 1, "guide shown for missing COURSE0.BIN");
+    CHECK(strstr(g_reason, "COURSE0.BIN") != NULL, "reason names COURSE0.BIN");
+    CHECK(got && !strcmp(got, docs), "complete after COURSE0 restored");
 
-    /* 3. Missing DAYTONA.INI. */
+    /* 3. DAYTONA.INI is NOT required. */
     snprintf(p, sizeof p, "%s/daytona.ini", docs);
     unlink(p);
-    g_guide_calls = 0; g_fix_mode = 3; g_allow_retry = 1;
+    g_guide_calls = 0; g_fix_mode = 0; g_allow_retry = 0;
     got = daytona_platform_game_dir();
-    CHECK(g_guide_calls == 1, "guide shown for missing INI");
-    CHECK(strstr(g_reason, "DAYTONA.INI") != NULL, "reason names DAYTONA.INI");
-    CHECK(got && !strcmp(got, docs), "complete after INI added");
+    CHECK(g_guide_calls == 0, "missing DAYTONA.INI does not trigger guide");
+    CHECK(got && !strcmp(got, docs), "game dir returned without INI");
+
+    /* 3b. Missing RES_USA.DLL does trigger guide. */
+    snprintf(p, sizeof p, "%s/res_usa.dll", docs);
+    unlink(p);
+    g_guide_calls = 0; g_fix_mode = 4; g_allow_retry = 1;
+    got = daytona_platform_game_dir();
+    CHECK(g_guide_calls == 1, "guide shown for missing DLL");
+    CHECK(strstr(g_reason, "RES_USA.DLL") != NULL, "reason names RES_USA.DLL");
+    CHECK(got && !strcmp(got, docs), "complete after DLL restored");
 
     /* 4. Game files in Documents/game/ are found without showing the guide. */
-    unlink(p);
     snprintf(p, sizeof p, "%s/daytona.exe", docs); unlink(p);
     snprintf(p, sizeof p, "%s/res_usa.dll", docs); unlink(p);
     snprintf(p, sizeof p, "%s/course0.bin", docs); unlink(p);
     mkdir(sub, 0755);
     touch(sub, "DAYTONA.EXE", "x");
     touch(sub, "RES_USA.DLL", "x");
-    touch(sub, "DAYTONA.INI", "[Input]\n");
     touch(sub, "COURSE0.BIN", "x");
     g_guide_calls = 0; g_fix_mode = 0; g_allow_retry = 1;
     got = daytona_platform_game_dir();
@@ -121,7 +127,6 @@ int main(void)
     CHECK(g_guide_calls == 1, "quit still shows the guide once");
     CHECK(got == NULL, "quit returns NULL");
 
-    /* 6. Save root is Documents (save dir appends daytona_recomp). */
     snprintf(p, sizeof p, "%s", daytona_platform_save_root());
     CHECK(!strcmp(p, docs), "save root is Documents");
 
@@ -135,3 +140,86 @@ CC="${CC:-cc}"
     -I"$ROOT/src" "$ROOT/src/platform.c" "$ROOT/src/paths.c" "$TMP/test.c" \
     -o "$TMP/check"
 "$TMP/check"
+
+# ---- ZIP extraction checks ------------------------------------------------
+python3 - "$TMP" <<'PY'
+import sys, zipfile, os, struct
+tmp = sys.argv[1]
+with zipfile.ZipFile(os.path.join(tmp, "good.zip"), "w") as z:
+    z.writestr("Daytona/DAYTONA.EXE", b"MZ" * 5000, compress_type=zipfile.ZIP_DEFLATED)
+    z.writestr("Daytona/RES_USA.DLL", b"PE" * 3000, compress_type=zipfile.ZIP_STORED)
+    z.writestr("Daytona/COURSE0.BIN", bytes(range(256)) * 300, compress_type=zipfile.ZIP_STORED)
+    z.writestr("../evil.txt", "nope")
+    z.writestr("/abs.txt", "nope")
+    z.writestr("__MACOSX/Daytona/._DAYTONA.EXE", "junk")
+with zipfile.ZipFile(os.path.join(tmp, "empty.zip"), "w") as z:
+    z.writestr("__MACOSX/._x", "junk")
+
+raw = bytearray(open(os.path.join(tmp, "good.zip"), "rb").read())
+pos = 0
+while True:
+    pos = raw.find(b"PK\x03\x04", pos)
+    if pos < 0:
+        raise SystemExit("COURSE0 local header not found")
+    name_len, extra_len = struct.unpack_from("<HH", raw, pos + 26)
+    name = bytes(raw[pos+30:pos+30+name_len])
+    if name == b"Daytona/COURSE0.BIN":
+        d = pos + 30 + name_len + extra_len
+        for i in range(d, d + 16):
+            raw[i] ^= 0xFF
+        break
+    pos += 4
+open(os.path.join(tmp, "badcrc.zip"), "wb").write(raw)
+PY
+
+cat > "$TMP/ztest.c" <<'C'
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "game_zip.h"
+
+#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, "ZIP FAIL: %s\n", m); return 1; } } while (0)
+
+int main(int argc, char **argv)
+{
+    if (argc != 2) return 2;
+    const char *tmp = argv[1];
+    char zip[1024], dst[512], outside[1024], err[512];
+    char p[2048], buf[256];
+    FILE *f;
+    snprintf(zip, sizeof zip, "%s/good.zip", tmp);
+    snprintf(dst, sizeof dst, "%s/out_good", tmp);
+    snprintf(outside, sizeof outside, "%s/evil.txt", tmp);
+    unlink(outside);
+    int n = daytona_extract_zip(zip, dst, err, sizeof err);
+    if (n != 4) { fprintf(stderr, "got n=%d err=%s\n", n, err); return 1; }
+    CHECK(n == 4, "extracted 4 files (3 game + /abs.txt normalised to abs.txt inside dst)");
+    snprintf(p, sizeof p, "%s/Daytona/COURSE0.BIN", dst);
+    CHECK(access(p, R_OK) == 0, "COURSE0.BIN present under wrapper dir");
+    CHECK(access(outside, F_OK) != 0, "zip-slip ../evil.txt not written");
+    snprintf(p, sizeof p, "%s/Daytona/__MACOSX", dst);
+    CHECK(access(p, F_OK) != 0, "__MACOSX skipped");
+    snprintf(p, sizeof p, "%s/Daytona/RES_USA.DLL", dst);
+    f = fopen(p, "rb");
+    CHECK(f != NULL, "RES_USA.DLL exists");
+    size_t r = fread(buf, 1, sizeof buf, f); fclose(f);
+    CHECK(r >= 4 && buf[0] == 'P' && buf[1] == 'E' && buf[2] == 'P' && buf[3] == 'E', "stored entry contents correct");
+
+    snprintf(zip, sizeof zip, "%s/badcrc.zip", tmp);
+    snprintf(dst, sizeof dst, "%s/out_badcrc", tmp);
+    err[0] = 0;
+    CHECK(daytona_extract_zip(zip, dst, err, sizeof err) == -1 && err[0] != 0, "bad CRC rejected with message");
+
+    snprintf(zip, sizeof zip, "%s/empty.zip", tmp);
+    snprintf(dst, sizeof dst, "%s/out_empty", tmp);
+    err[0] = 0;
+    CHECK(daytona_extract_zip(zip, dst, err, sizeof err) == -1, "junk-only zip returns -1");
+
+    puts("game_zip check: OK");
+    return 0;
+}
+C
+"$CC" -std=c17 -Wall -Wextra -Werror -I"$ROOT/src" \
+    "$ROOT/src/game_zip.c" "$TMP/ztest.c" -lz -o "$TMP/zcheck"
+"$TMP/zcheck" "$TMP"

@@ -61,6 +61,41 @@ static int find_game_in(const char *root, char *out, size_t outsz)
     return 0;
 }
 
+/* The two EXEs plus COURSE0.BIN are required to boot.  DAYTONA.INI and
+ * DAYTONA.DAT are written by the game itself on first run (verified without
+ * either file), so they are NOT required from the player's import. */
+static const char *incomplete_game_data(const char *dir)
+{
+    char p[1400];
+    if (!dir || !*dir)
+        return "找不到游戏目录";
+    if (!daytona_path_ci(dir, "DAYTONA.EXE", p, sizeof p) ||
+        !daytona_path_ci(dir, "RES_USA.DLL", p, sizeof p))
+        return "缺少 DAYTONA.EXE 或 RES_USA.DLL";
+    if (!daytona_path_ci(dir, "COURSE0.BIN", p, sizeof p))
+        return "缺少赛道数据文件 COURSE0.BIN";
+    return NULL;
+}
+
+/* Find a complete installation directly in root or one child folder. */
+static int find_complete_game(const char *root, char *out, size_t outsz, const char **why)
+{
+    char candidate[1400];
+    if (root && *root) {
+        if (find_game_in(root, candidate, sizeof candidate)) {
+            const char *bad = incomplete_game_data(candidate);
+            if (!bad) {
+                snprintf(out, outsz, "%s", candidate);
+                return 1;
+            }
+            if (why) *why = bad;
+        } else if (why) {
+            *why = NULL;
+        }
+    }
+    return 0;
+}
+
 #endif
 
 #if defined(__ANDROID__)
@@ -99,21 +134,28 @@ static void *log_reader(void *arg)
 /* --- first-run game import (SDLActivity.java / GameImporter.java) --------- */
 enum { GI_IDLE = 0, GI_RUNNING = 1, GI_DONE = 2, GI_FAILED = 3, GI_CANCELLED = 4 };
 
-static int gi_request(JNIEnv *env, jobject activity)
+static int gi_request(JNIEnv *env, jobject activity, const char *reason)
 {
     jclass cls = (*env)->GetObjectClass(env, activity);
     jmethodID mid;
+    jstring jreason = NULL;
     if (!cls)
         return -1;
-    mid = (*env)->GetStaticMethodID(env, cls, "requestGameImport", "()V");
+    mid = (*env)->GetStaticMethodID(env, cls, "requestGameImport", "(Ljava/lang/String;)V");
     if (!mid) {
         (*env)->ExceptionClear(env);
+        mid = (*env)->GetStaticMethodID(env, cls, "requestGameImport", "()V");
+        if (mid)
+            (*env)->CallStaticVoidMethod(env, cls, mid);
         (*env)->DeleteLocalRef(env, cls);
-        return -1;
+        return mid ? 0 : -1;
     }
-    (*env)->CallStaticVoidMethod(env, cls, mid);
+    if (reason && *reason)
+        jreason = (*env)->NewStringUTF(env, reason);
+    (*env)->CallStaticVoidMethod(env, cls, mid, jreason);
+    if (jreason)
+        (*env)->DeleteLocalRef(env, jreason);
     if ((*env)->ExceptionCheck(env)) {
-        (*env)->ExceptionDescribe(env);
         (*env)->ExceptionClear(env);
         (*env)->DeleteLocalRef(env, cls);
         return -1;
@@ -168,21 +210,30 @@ void daytona_platform_log_init(void)
         pthread_detach(th);
 }
 
+static int find_installed_game(const char *ext, const char *intl, const char **why)
+{
+    char dir[1400];
+    if (ext && snprintf(dir, sizeof dir, "%s/game", ext) < (int)sizeof dir &&
+        find_complete_game(dir, s_platform_game, sizeof s_platform_game, why))
+        return 1;
+    if (intl && snprintf(dir, sizeof dir, "%s/game", intl) < (int)sizeof dir &&
+        find_complete_game(dir, s_platform_game, sizeof s_platform_game, why))
+        return 1;
+    return 0;
+}
+
 const char *daytona_platform_game_dir(void)
 {
     const char *ext = SDL_AndroidGetExternalStoragePath();
     const char *intl = SDL_AndroidGetInternalStoragePath();
-    char dir[1400];
+    const char *why = NULL;
 
-    if (ext && snprintf(dir, sizeof dir, "%s/game", ext) < (int)sizeof dir &&
-        find_game_in(dir, s_platform_game, sizeof s_platform_game))
-        return s_platform_game;
-    if (intl && snprintf(dir, sizeof dir, "%s/game", intl) < (int)sizeof dir &&
-        find_game_in(dir, s_platform_game, sizeof s_platform_game))
+    if (find_installed_game(ext, intl, &why))
         return s_platform_game;
 
-    /* First run: ask the shell's folder picker to import the player's copy. */
-    {
+    /* Missing or incomplete: open the import dialog and keep offering retry
+     * until a complete copy lands or the player explicitly exits. */
+    for (;;) {
         JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
         jobject activity = (jobject)SDL_AndroidGetActivity();
         int st;
@@ -190,27 +241,28 @@ const char *daytona_platform_game_dir(void)
             fprintf(stderr, "[platform] no JNI env / activity for game import\n");
             return NULL;
         }
+        if (!why)
+            why = "未找到完整游戏文件（需要 DAYTONA.EXE、RES_USA.DLL 和 COURSE0.BIN）";
         __android_log_print(ANDROID_LOG_INFO, "daytona_recomp",
-                            "no game data yet, requesting import (ext=%s)",
-                            ext ? ext : "(null)");
-        if (gi_request(env, activity) != 0) {
+                            "requesting game import: %s (ext=%s)", why, ext ? ext : "(null)");
+        if (gi_request(env, activity, why) != 0) {
             fprintf(stderr, "[platform] cannot start the import dialog\n");
             return NULL;
         }
         st = gi_wait(env, activity, 30 * 60 * 1000);
+        if (st == GI_CANCELLED || st == GI_IDLE)
+            return NULL;
+        why = "上次导入未通过完整性检查，请确认文件齐全后重试";
         if (st == GI_DONE) {
-            if (ext && snprintf(dir, sizeof dir, "%s/game", ext) < (int)sizeof dir &&
-                find_game_in(dir, s_platform_game, sizeof s_platform_game))
+            if (find_installed_game(ext, intl, &why))
                 return s_platform_game;
-            if (intl && snprintf(dir, sizeof dir, "%s/game", intl) < (int)sizeof dir &&
-                find_game_in(dir, s_platform_game, sizeof s_platform_game))
-                return s_platform_game;
-            fprintf(stderr, "[platform] import finished but DAYTONA.EXE / RES_USA.DLL missing\n");
-        } else {
-            fprintf(stderr, "[platform] game import ended with state %d\n", st);
+            if (!why)
+                why = "导入完成但未找到完整游戏目录，请重试";
         }
+        fprintf(stderr, "[platform] game import not ready (state %d): %s\n", st, why);
+        /* let the dialog re-open with the failure reason */
+        usleep(200000);
     }
-    return NULL;
 }
 
 const char *daytona_platform_save_root(void)
@@ -234,21 +286,6 @@ const char *daytona_platform_save_root(void)
 void daytona_ios_log_init(void);
 int  daytona_ios_show_import_guide(const char *documents_path, const char *reason);
 
-/* The two EXEs alone are not a usable import: the game also reads DAYTONA.INI
- * (the key map) and its data files (fonts, bitmaps, course tables). Return a
- * short reason for the guide, or NULL when the copy is complete. */
-static const char *incomplete_game_data(const char *dir)
-{
-    char p[1400];
-    if (!dir || !*dir)
-        return "找不到游戏目录";
-    if (!daytona_path_ci(dir, "DAYTONA.INI", p, sizeof p))
-        return "缺少 DAYTONA.INI（键位配置）";
-    if (!daytona_path_ci(dir, "COURSE0.BIN", p, sizeof p))
-        return "缺少游戏数据文件（如 COURSE0.BIN）";
-    return NULL;
-}
-
 void daytona_platform_log_init(void) { daytona_ios_log_init(); }
 
 const char *daytona_platform_game_dir(void)
@@ -266,15 +303,13 @@ const char *daytona_platform_game_dir(void)
      * Documents/, Documents/game/ or Documents/<one subfolder>/. When nothing
      * usable is there, show the native UIKit guide and re-check on retry. */
     for (;;) {
-        const char *why = "Documents 里没有完整的游戏文件（需要 DAYTONA.EXE、RES_USA.DLL 和数据文件）";
-        if (find_game_in(docs, s_platform_game, sizeof s_platform_game)) {
-            const char *bad = incomplete_game_data(s_platform_game);
-            if (!bad) {
-                fprintf(stderr, "[platform] game files: %s\n", s_platform_game);
-                return s_platform_game;
-            }
-            why = bad;
+        const char *why = "未找到完整游戏文件（需要 DAYTONA.EXE、RES_USA.DLL 和 COURSE0.BIN）";
+        if (find_complete_game(docs, s_platform_game, sizeof s_platform_game, &why)) {
+            fprintf(stderr, "[platform] game files: %s\n", s_platform_game);
+            return s_platform_game;
         }
+        if (!why)
+            why = "未找到完整游戏文件（需要 DAYTONA.EXE、RES_USA.DLL 和 COURSE0.BIN）";
         fprintf(stderr, "[platform] %s (%s)\n", why, docs);
         fflush(stderr);
         if (!daytona_ios_show_import_guide(docs, why))

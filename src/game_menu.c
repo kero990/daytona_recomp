@@ -25,6 +25,9 @@
 #include "input_bridge.h"
 #include "mci.h"
 #include "paths.h"
+#if defined(__ANDROID__) || defined(DAYTONA_IOS)
+#include "native_menu.h"
+#endif
 
 #define WM_COMMAND 0x0111
 
@@ -732,4 +735,7 @@ void daytona_menu_install(void)
     hle_screen_settings(&g_bars, &g_fs);   /* g_fs as the window actually opened */
     hle_screen_key_hook = key_hook;
     hle_screen_capture_hook = capture_key;
+#if defined(__ANDROID__) || defined(DAYTONA_IOS)
+    daytona_native_menu_install();
+#endif
 }

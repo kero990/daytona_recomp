@@ -55,8 +55,17 @@ void daytona_ios_log_init(void)
 static BOOL g_guide_done;
 static int g_guide_retry;
 static NSString *g_guide_reason;
+static __weak UITextView *g_guide_body;
+static NSString *daytona_guide_body_string(void);
 
-@interface DaytonaImportGuideController : UIViewController
+/* src/game_zip.c: classic ZIP inflate + CRC32 into dst_dir. Returns >0 or -1. */
+int daytona_extract_zip(const char *zip_path, const char *dst_dir, char *err, size_t errsz);
+
+@interface DaytonaImportGuideController : UIViewController <UIDocumentPickerDelegate>
+@property (nonatomic, strong) UIStackView *buttonsStack;
+@property (nonatomic, strong) UILabel *statusLabel;
+@property (nonatomic, assign) BOOL pickingZip;
+@property (nonatomic, assign) BOOL importBusy;
 @end
 
 @implementation DaytonaImportGuideController
@@ -101,49 +110,52 @@ static NSString *g_guide_reason;
     body.scrollEnabled = YES;
     body.backgroundColor = [UIColor clearColor];
     body.textColor = [UIColor colorWithWhite:0.93f alpha:1.0f];
-    body.font = [UIFont systemFontOfSize:16.0];
+    body.font = [UIFont systemFontOfSize:15.0];
     body.textContainerInset = UIEdgeInsetsMake(0.0, 0.0, 0.0, 0.0);
-    NSString *detail = @"";
-    if (g_guide_reason != nil && g_guide_reason.length > 0) {
-        detail = [NSString stringWithFormat:@"\n\n⚠️ 当前检测到的问题：%@\n", g_guide_reason];
-    }
-    body.text = [NSString stringWithFormat:@"%@%@",
-        detail,
-        @"本应用不包含游戏本体，需要你把原版游戏文件拷贝到本应用的文件夹中。\n\n"
-         "方法一：在 iPhone / iPad 上操作\n"
-         "1. 打开“文件”App，点“浏览”。\n"
-         "2. 在“我的 iPhone”（或“我的 iPad”）里找到“Daytona”文件夹并进入。\n"
-         "3. 把原版游戏目录里的 DAYTONA.EXE、RES_USA.DLL 以及同目录的全部数据文件"
-         "（*.BIN、*.BMP、*.FNT、DAYTONA.INI、DAYTONA.DAT 等）一起拷贝进去。\n"
-         "   （直接放在 Daytona 文件夹里，或新建一个子文件夹把这些文件一起放进去都可以。）\n"
-         "4. CD 音乐可选：把转成 WAV 的音轨放进游戏目录下的 cdda 子文件夹。\n\n"
-         "方法二：用电脑拷贝\n"
-         "• macOS：用数据线连接设备，在“访达”侧边栏选择设备 →“文件”→ Daytona，"
-         "把游戏文件拖进去。\n"
-         "• Windows：打开 iTunes → 设备 →“文件共享”→ Daytona，把游戏文件复制进去。\n\n"
-         "拷贝完成后回到这里，点“重新检查”即可开始游戏。"
-         "\n\n如果还没有准备好游戏文件，可从你自己合法持有的原版 Windows 安装目录复制。"];
+    body.text = daytona_guide_body_string();
+    g_guide_body = body;
     body.translatesAutoresizingMaskIntoConstraints = NO;
+
+    self.statusLabel = [[UILabel alloc] init];
+    self.statusLabel.textColor = [UIColor colorWithRed:1.0f green:0.8f blue:0.35f alpha:1.0f];
+    self.statusLabel.font = [UIFont systemFontOfSize:14.0f];
+    self.statusLabel.textAlignment = NSTextAlignmentCenter;
+    self.statusLabel.numberOfLines = 2;
+    self.statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIButton *folderBtn = [self buttonWithTitle:@"选择游戏文件夹"
+                                         action:@selector(folderImportTapped)
+                                        primary:YES];
+    UIButton *zipBtn = [self buttonWithTitle:@"选择 ZIP 包"
+                                     action:@selector(zipImportTapped)
+                                    primary:YES];
+    UIStackView *importRow = [[UIStackView alloc] initWithArrangedSubviews:@[folderBtn, zipBtn]];
+    importRow.axis = UILayoutConstraintAxisHorizontal;
+    importRow.spacing = 12.0;
+    importRow.distribution = UIStackViewDistributionFillEqually;
 
     UIButton *filesBtn = [self buttonWithTitle:@"打开“文件”App"
                                        action:@selector(filesTapped)
                                       primary:NO];
     UIButton *retryBtn = [self buttonWithTitle:@"重新检查"
                                        action:@selector(retryTapped)
-                                      primary:YES];
+                                      primary:NO];
     UIButton *quitBtn = [self buttonWithTitle:@"退出"
                                        action:@selector(quitTapped)
                                       primary:NO];
+    UIStackView *manualRow = [[UIStackView alloc] initWithArrangedSubviews:@[filesBtn, retryBtn, quitBtn]];
+    manualRow.axis = UILayoutConstraintAxisHorizontal;
+    manualRow.spacing = 12.0;
+    manualRow.distribution = UIStackViewDistributionFillEqually;
 
-    UIStackView *buttons = [[UIStackView alloc] initWithArrangedSubviews:@[filesBtn, retryBtn, quitBtn]];
-    buttons.axis = UILayoutConstraintAxisHorizontal;
-    buttons.spacing = 12.0;
-    buttons.distribution = UIStackViewDistributionFillEqually;
-    buttons.translatesAutoresizingMaskIntoConstraints = NO;
+    self.buttonsStack = [[UIStackView alloc] initWithArrangedSubviews:@[importRow, manualRow]];
+    self.buttonsStack.axis = UILayoutConstraintAxisVertical;
+    self.buttonsStack.spacing = 10.0;
+    self.buttonsStack.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, body, buttons]];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, body, self.statusLabel, self.buttonsStack]];
     stack.axis = UILayoutConstraintAxisVertical;
-    stack.spacing = 14.0;
+    stack.spacing = 10.0;
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:stack];
 
@@ -153,8 +165,9 @@ static NSString *g_guide_reason;
         [stack.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-12.0],
         [stack.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:28.0],
         [stack.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-28.0],
-        [title.heightAnchor constraintGreaterThanOrEqualToConstant:32.0],
-        [buttons.heightAnchor constraintEqualToConstant:46.0],
+        [title.heightAnchor constraintGreaterThanOrEqualToConstant:30.0],
+        [self.statusLabel.heightAnchor constraintEqualToConstant:34.0],
+        [self.buttonsStack.heightAnchor constraintEqualToConstant:98.0],
     ]];
 }
 
@@ -179,8 +192,269 @@ static NSString *g_guide_reason;
 
 - (void)retryTapped
 {
+    if (self.importBusy) return;
     g_guide_retry = 1;
     g_guide_done = YES;
+}
+
+/* --- direct folder / ZIP import via UIDocumentPicker ----------------------- */
+
+static NSString *const kDocsDir = @"Documents";
+
+static NSString *guide_docs_path(void)
+{
+    return [NSHomeDirectory() stringByAppendingPathComponent:kDocsDir];
+}
+
+static NSString *guide_body_detail(void)
+{
+    if (g_guide_reason != nil && g_guide_reason.length > 0) {
+        return [NSString stringWithFormat:@"\n⚠️ 当前检测到的问题：%@\n\n", g_guide_reason];
+    }
+    return @"\n";
+}
+
+static NSString *daytona_guide_body_string(void)
+{
+    return [guide_body_detail() stringByAppendingString:
+        @"本应用不包含游戏本体，请导入你合法持有的原版游戏文件。\n\n"
+         "最方便的方式（点下方按钮）：\n"
+         "• “选择游戏文件夹”：选择包含 DAYTONA.EXE、RES_USA.DLL 和全部数据文件的目录。\n"
+         "• “选择 ZIP 包”：选择直接打包上述文件夹得到的 .zip 压缩包（可带一层外层目录）。\n"
+         "必需文件：DAYTONA.EXE、RES_USA.DLL、COURSE0.BIN。DAYTONA.INI 会自动生成，无需提供。\n\n"
+         "手动方式：\n"
+         "把游戏文件通过“文件”App 或电脑（访达文件共享 / iTunes 文件共享）拷进本应用的 Daytona 文件夹（根目录或子文件夹均可），然后点“重新检查”。\n"
+         "CD 音乐可选：把转成 WAV 的音轨放进游戏目录下的 cdda 子文件夹。"];
+}
+
+static BOOL dir_has_boot_files(NSString *dir)
+{
+    NSArray *names = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil];
+    BOOL exe = NO, dll = NO, c0 = NO;
+    for (NSString *n in names) {
+        NSString *low = [n lowercaseString];
+        if ([low isEqualToString:@"daytona.exe"]) exe = YES;
+        else if ([low isEqualToString:@"res_usa.dll"]) dll = YES;
+        else if ([low isEqualToString:@"course0.bin"]) c0 = YES;
+    }
+    return exe && dll && c0;
+}
+
+static NSString *find_game_root(NSString *dir)
+{
+    if (dir_has_boot_files(dir)) return dir;
+    NSArray *kids = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil];
+    for (NSString *n in kids) {
+        NSString *sub = [dir stringByAppendingPathComponent:n];
+        BOOL isDir = NO;
+        if ([[NSFileManager defaultManager] fileExistsAtPath:sub isDirectory:&isDir] && isDir &&
+            dir_has_boot_files(sub))
+            return sub;
+    }
+    return nil;
+}
+
+static BOOL copy_dir_recursive(NSString *src, NSString *dst, NSError **err)
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    BOOL isDir = NO;
+    if (![fm fileExistsAtPath:src isDirectory:&isDir]) return NO;
+    if (isDir) {
+        if (![fm createDirectoryAtPath:dst withIntermediateDirectories:YES attributes:nil error:err])
+            return NO;
+        NSArray *kids = [fm contentsOfDirectoryAtPath:src error:err];
+        if (!kids) return NO;
+        for (NSString *k in kids) {
+            if ([k isEqualToString:@"."] || [k isEqualToString:@".."]) continue;
+            if (!copy_dir_recursive([src stringByAppendingPathComponent:k],
+                                    [dst stringByAppendingPathComponent:k], err))
+                return NO;
+        }
+        return YES;
+    }
+    if ([fm fileExistsAtPath:dst]) [fm removeItemAtPath:dst error:nil];
+    return [fm copyItemAtPath:src toPath:dst error:err];
+}
+
+static BOOL install_staged_game(NSString *staging, NSString **errOut)
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *docs = guide_docs_path();
+    NSString *root = find_game_root(staging);
+    if (!root) {
+        *errOut = @"导入内容里找不到完整的游戏文件（需要 DAYTONA.EXE、RES_USA.DLL 和 COURSE0.BIN）";
+        return NO;
+    }
+
+    NSString *staged = staging;
+    if (![root isEqualToString:staging]) {
+        staged = [docs stringByAppendingPathComponent:@".game.final"];
+        [fm removeItemAtPath:staged error:nil];
+        if (![fm moveItemAtPath:root toPath:staged error:nil]) {
+            if (!copy_dir_recursive(root, staged, nil)) {
+                *errOut = @"移动解压后的文件失败";
+                return NO;
+            }
+        }
+    }
+    [fm removeItemAtPath:staging error:nil];
+
+    NSString *dst = [docs stringByAppendingPathComponent:@"game"];
+    NSString *old = [docs stringByAppendingPathComponent:@".game.old"];
+    [fm removeItemAtPath:old error:nil];
+    BOOL hadOld = [fm fileExistsAtPath:dst];
+    if (hadOld && ![fm moveItemAtPath:dst toPath:old error:nil]) {
+        *errOut = @"无法备份原有游戏目录（请检查剩余存储空间）";
+        return NO;
+    }
+    if (![fm moveItemAtPath:staged toPath:dst error:nil]) {
+        if (!copy_dir_recursive(staged, dst, nil)) {
+            [fm removeItemAtPath:dst error:nil];
+            if (hadOld) [fm moveItemAtPath:old toPath:dst error:nil];
+            *errOut = @"写入游戏目录失败，已恢复原文件";
+            return NO;
+        }
+        [fm removeItemAtPath:staged error:nil];
+    }
+    if (!dir_has_boot_files(dst)) {
+        [fm removeItemAtPath:dst error:nil];
+        if (hadOld) [fm moveItemAtPath:old toPath:dst error:nil];
+        *errOut = @"安装校验未通过，已恢复原文件";
+        return NO;
+    }
+    [fm removeItemAtPath:old error:nil];
+    [fm removeItemAtPath:staged error:nil];
+    return YES;
+}
+
+- (void)setImportBusyUI:(BOOL)busy status:(NSString *)status ok:(BOOL)ok
+{
+    self.importBusy = busy;
+    self.buttonsStack.userInteractionEnabled = !busy;
+    self.buttonsStack.alpha = busy ? 0.55f : 1.0f;
+    self.statusLabel.text = status ?: @"";
+    self.statusLabel.textColor = ok
+        ? [UIColor colorWithRed:0.4f green:0.9f blue:0.55f alpha:1.0f]
+        : [UIColor colorWithRed:1.0f green:0.55f blue:0.45f alpha:1.0f];
+    if (busy) {
+        self.statusLabel.textColor = [UIColor colorWithRed:1.0f green:0.85f blue:0.4f alpha:1.0f];
+    }
+}
+
+- (void)folderImportTapped
+{
+    if (self.importBusy) return;
+    self.pickingZip = NO;
+    [self presentPickerOfTypes:@[@"public.folder"] mode:UIDocumentPickerModeOpen];
+}
+
+- (void)zipImportTapped
+{
+    if (self.importBusy) return;
+    self.pickingZip = YES;
+    [self presentPickerOfTypes:@[@"public.zip-archive", @"public.archive"] mode:UIDocumentPickerModeImport];
+}
+
+- (void)presentPickerOfTypes:(NSArray *)types mode:(UIDocumentPickerMode)mode
+{
+    @try {
+        UIDocumentPickerViewController *p =
+            [[UIDocumentPickerViewController alloc] initWithDocumentTypes:types inMode:mode];
+        p.delegate = self;
+        p.modalPresentationStyle = UIModalPresentationFullScreen;
+        [self presentViewController:p animated:YES completion:nil];
+    } @catch (NSException *e) {
+        [self setImportBusyUI:NO status:[NSString stringWithFormat:@"无法打开文件选择器：%@", e.reason] ok:NO];
+    }
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
+{
+    (void)controller;
+    if (urls.count > 0) [self runImportWithURL:urls.firstObject];
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentAtURL:(NSURL *)url
+{
+    (void)controller;
+    if (url) [self runImportWithURL:url];
+}
+
+- (void)runImportWithURL:(NSURL *)url
+{
+    if (!url) return;
+    BOOL isZip = self.pickingZip;
+    BOOL accessed = [url startAccessingSecurityScopedResource];
+    NSString *srcPath = url.path;
+
+    /* Safety: never copy the Documents folder (or staging itself) into itself. */
+    NSString *docs = guide_docs_path();
+    NSString *staging = [docs stringByAppendingPathComponent:@".game.import"];
+    if (!isZip) {
+        if ([srcPath isEqualToString:docs] || [staging hasPrefix:[srcPath stringByAppendingString:@"/"]]) {
+            if (accessed) [url stopAccessingSecurityScopedResource];
+            [self setImportBusyUI:NO status:@"请不要直接选择 Daytona 根目录；请进入存放游戏文件的子文件夹选择，或点“重新检查”。" ok:NO];
+            return;
+        }
+        /* If the user picked the already-installed game folder, just finish. */
+        if (dir_has_boot_files(srcPath)) {
+            if (accessed) [url stopAccessingSecurityScopedResource];
+            g_guide_retry = 1;
+            g_guide_done = YES;
+            return;
+        }
+    }
+
+    [self setImportBusyUI:YES status:@"正在导入游戏文件，请稍候…" ok:YES];
+
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSString *msg = nil;
+        BOOL ok = NO;
+        @autoreleasepool {
+            NSError *e = nil;
+            [fm removeItemAtPath:staging error:nil];
+            [fm createDirectoryAtPath:staging withIntermediateDirectories:YES attributes:nil error:nil];
+
+            if (isZip) {
+                char errbuf[512] = {0};
+                int n = daytona_extract_zip([srcPath fileSystemRepresentation],
+                                            [staging fileSystemRepresentation],
+                                            errbuf, sizeof errbuf);
+                if (n < 1) {
+                    msg = [NSString stringWithUTF8String:errbuf[0] ? errbuf : "ZIP 解压失败"];
+                }
+            } else {
+                if (copy_dir_recursive(srcPath, staging, &e)) {
+                    /* copied into staging/<source name> or into staging directly?
+                     * copy_dir_recursive copies the *contents* of a directory into dst,
+                     * so staging itself is the candidate root. */
+                } else {
+                    msg = [NSString stringWithFormat:@"复制文件失败：%@", e.localizedDescription ?: @"存储空间不足"];
+                }
+            }
+
+            if (!msg) {
+                ok = install_staged_game(staging, &msg);
+            } else {
+                [fm removeItemAtPath:staging error:nil];
+            }
+        }
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (accessed) [url stopAccessingSecurityScopedResource];
+            if (ok) {
+                [self setImportBusyUI:YES status:@"导入完成！正在启动游戏…" ok:YES];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{
+                    g_guide_retry = 1;
+                    g_guide_done = YES;
+                });
+            } else {
+                [self setImportBusyUI:NO status:[NSString stringWithFormat:@"导入失败：%@（可重新选择）", msg] ok:NO];
+            }
+        });
+    });
 }
 
 - (void)quitTapped
@@ -269,6 +543,8 @@ int daytona_ios_show_import_guide(const char *documents_path, const char *reason
 {
     (void)documents_path;
     g_guide_reason = reason && *reason ? [[NSString alloc] initWithUTF8String:reason] : @"";
+    if (g_guide_body)
+        g_guide_body.text = daytona_guide_body_string();
     fprintf(stderr, "[stage] import guide requested: %s\n", reason ? reason : "(no reason)");
     if ([NSThread isMainThread]) {
         daytona_ios_show_import_guide_main();
@@ -518,6 +794,18 @@ static int dy_at_point(CGPoint p, CGSize sz)
 @end
 
 static __weak DaytonaTouchPadView *g_touch_pad;
+
+/* Called by daytona_ios_menu.m while the native drawer is on screen. */
+void daytona_ios_touch_set_hidden(int hidden)
+{
+    if ([NSThread isMainThread]) {
+        g_touch_pad.hidden = hidden ? YES : NO;
+    } else {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            g_touch_pad.hidden = hidden ? YES : NO;
+        });
+    }
+}
 
 /* Called from src/touch_pad.c once SDL has created the game window.  Adds the
  * overlay to SDL's root view (it is hit-testable only over the controls). */

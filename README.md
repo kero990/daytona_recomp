@@ -238,6 +238,11 @@ Win32 菜单栏的那个窗口，这里把同一批功能换成一个弹出的�
 
 `Alt+R` 重开、`Alt+F4` 退出仍然有效：只有"Alt 单独按下再松开"才开菜单，组合键不算。
 
+在 Android / iOS 上，设置菜单不走 SDL 弹窗，而是系统原生的左侧抽屉菜单（Android 用纯 framework
+`ListView`，iOS 用 `UINavigationController` + `UITableView`）：`sub` 子菜单在抽屉里推入新页面，
+返回键/右滑逐级返回，叶子项点击后关闭抽屉并把整数 id 交给游戏循环回调（键位重绑定提示会随之重新
+弹出）。文案跟随系统语言（中文系统显示中文，见 `src/menu_i18n.c`），直接使用系统字体，不内置字库。
+
 细节（每个菜单项对应哪个命令 id、解锁的代码路径）见 [`docs/MENU.md`](docs/MENU.md)，
 后续计划（分辨率、mod、高清材质）见 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
@@ -295,9 +300,12 @@ src/paths.c           存档/设置目录，以及不区分大小写的文件查
 src/input_bridge.c    键盘/手柄/虚拟按键汇聚成 DAYTONA.INI 键位的合成 VK
 src/gamepad.c         SDL GameController → 动作（Start/Back/F10 开菜单）
 src/touch_pad.c       虚拟按键动作位 + MENU（Android JNI / iOS 原生覆盖层）
-src/platform.c        Android/iOS 的 Documents 或外部目录定位、导入引导
-platform/android/     Android 壳（SDLActivity、GameImporter.java、TouchPad.java）
-platform/ios/         iOS 壳（Info.plist.in、daytona_ios_ui.m、Assets.xcassets）
+src/platform.c        Android/iOS 的 Documents 或外部目录定位、完整性检测与导入引导
+src/game_zip.c         ZIP 解压（zlib + CRC32 + 防路径穿越），iOS 导入使用
+src/native_menu.c      移动端原生菜单桥（JSON 序列化 + 无锁事件队列 + menu_choose 语义）
+src/menu_i18n.c        原生菜单中文文案表（仅移动端原生桥调用，按系统语言选择）
+platform/android/     Android 壳（SDLActivity、GameImporter.java、NativeMenu.java、TouchPad.java）
+platform/ios/         iOS 壳（Info.plist.in、daytona_ios_ui.m、daytona_ios_menu.m、Assets.xcassets）
 src/recomp/gen/       lift 出来的 C          ← setup.py 生成，不入库
 game/                 你自己的游戏文件        ← 不入库
 analysis/             PE / 函数清单           ← setup/分析产物，不入库
