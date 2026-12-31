@@ -197,5 +197,6 @@ C
 CC="${CC:-cc}"
 "$CC" -std=c11 -Wall -Wextra -Werror \
     -I"$TMP" -I"$ROOT/src" \
-    "$TMP/test.c" "$ROOT/src/input_bridge.c" "$ROOT/src/gamepad.c" -o "$TMP/check"
+    "$TMP/test.c" "$ROOT/src/input_bridge.c" "$ROOT/src/gamepad.c" \
+    "$ROOT/src/touch_pad.c" -o "$TMP/check"
 "$TMP/check"

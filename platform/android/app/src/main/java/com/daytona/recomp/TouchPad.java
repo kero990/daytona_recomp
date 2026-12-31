@@ -26,26 +26,31 @@ import android.view.View;
  * would (src/touch_pad.c feeds DAYTONA_SRC_TOUCH, and the bridge turns them
  * into the virtual keys from DAYTONA.INI [Input]).
  *
- * The layout can be edited in game: the gear at the top opens the editor, where
- * each control can be dragged and resized; the layout is kept in preferences.
+ * The MENU button at the top centre opens the native settings drawer (the
+ * same F10 the gamepad sends). Layout editing moved into the drawer
+ * ("Edit Touch Layout" -> openEditor()): each control can be dragged and
+ * resized; the layout is kept in preferences.
  *
- * TOUCH setting: AUTO shows the controls while no controller is connected (a
- * touch brings them back, a controller button hides them), ON always, OFF never.
+ * TOUCH setting (menu: Touch Controls): AUTO shows the controls while no
+ * controller is active (a touch brings them back, a controller button hides
+ * them), ON always, OFF never.
  */
 public final class TouchPad extends View {
     /** Action bits, matching DAYTONA_ACT_* in src/input_bridge.h. */
     public static final int LEFT = 1 << 0, RIGHT = 1 << 1, UP = 1 << 2, DOWN = 1 << 3,
             ACCEL = 1 << 4, BREAK = 1 << 5, V1 = 1 << 6, V2 = 1 << 7, V3 = 1 << 8, V4 = 1 << 9;
 
-    public static final String MODE_AUTO = "auto", MODE_ON = "on", MODE_OFF = "off";
-    public static final String[] MODES = { MODE_AUTO, MODE_ON, MODE_OFF };
+    /** Display modes, matching DAYTONA_TOUCH_* in src/touch_pad.h. */
+    public static final int MODE_AUTO = 0, MODE_ON = 1, MODE_OFF = 2;
+    private static final String[] MODE_NAMES = { "auto", "on", "off" };
     public static final String PREF_MODE = "touch";
-    private static final String PREFS = "touch", PREF_LAYOUT = "layout";
+    private static final String PREFS = "touch", PREFS_SETTINGS = "settings", PREF_LAYOUT = "layout";
 
     /** How long a combo holds its first bits before it taps the others, and the tap's beat. */
     private static final long COMBO_DELAY_MS = 280, COMBO_TAP_MS = 110;
 
     private static native void nativeHold(int bits);
+    private static native void nativeMenu();
 
     /** One control: the stick, or a button. Positions are fractions of the view. */
     public static final class Control {
@@ -93,8 +98,9 @@ public final class TouchPad extends View {
 
     private final Control[] controls;
     private final SharedPreferences prefs;
-    private final String mode;
-    private final Control gear = Control.button("gear", "", 0, 0.5f, 0.07f, 0.1f);
+    private int mode;
+    /** Top-centre MENU button: opens the native settings drawer. Not editable. */
+    private final Control menuBtn = Control.button("menu", "MENU", 0, 0.5f, 0.07f, 0.1f);
 
     /** Which control each finger holds (pointer id -> control), and the stick's direction. */
     private final SparseArray<Control> fingers = new SparseArray<>();
@@ -102,7 +108,7 @@ public final class TouchPad extends View {
     private int stickBits;
     private float knobX, knobY;
     private int sent = -1;
-    private boolean shown, editing, linked = true;
+    private boolean shown, editing, linked = true, menuHidden;
 
     /** The editor: the control being moved or resized, and where the finger took it. */
     private Control picked;
@@ -119,25 +125,71 @@ public final class TouchPad extends View {
         super(c);
         this.controls = controls;
         this.prefs = c.getSharedPreferences(c.getPackageName() + "." + PREFS, Context.MODE_PRIVATE);
-        this.mode = mode(c);
+        this.mode = modeInt(c);
         line.setStyle(Paint.Style.STROKE);
         text.setColor(Color.WHITE);
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         text.setLetterSpacing(0.08f);
         load();
-        shown = MODE_ON.equals(mode) || (MODE_AUTO.equals(mode) && !controllerConnected(c));
-        setVisibility(MODE_OFF.equals(mode) ? GONE : VISIBLE);
+        shown = mode == MODE_ON || (mode == MODE_AUTO && !controllerConnected(c));
+        updateVisibility();
     }
 
     public TouchPad(Context c) { this(c, defaultControls()); }
 
-    /** The TOUCH setting, stored in the activity's shared preferences. */
-    public static String mode(Context c) {
-        String m = c.getSharedPreferences(c.getPackageName() + ".settings", Context.MODE_PRIVATE)
-                .getString(PREF_MODE, MODE_AUTO);
-        for (String s : MODES) if (s.equals(m)) return s;
+    /** The TOUCH setting (0=auto 1=on 2=off), persisted as a string in prefs. */
+    public static int modeInt(Context c) {
+        String m = c.getSharedPreferences(c.getPackageName() + "." + PREFS_SETTINGS, Context.MODE_PRIVATE)
+                .getString(PREF_MODE, "auto");
+        for (int i = 0; i < MODE_NAMES.length; i++) if (MODE_NAMES[i].equals(m)) return i;
         return MODE_AUTO;
+    }
+
+    /** Persist the mode; SDLActivity.setTouchMode applies it to the live view. */
+    public static void persistMode(Context c, int mode) {
+        if (mode < MODE_AUTO || mode > MODE_OFF) mode = MODE_AUTO;
+        c.getSharedPreferences(c.getPackageName() + "." + PREFS_SETTINGS, Context.MODE_PRIVATE)
+                .edit().putString(PREF_MODE, MODE_NAMES[mode]).apply();
+    }
+
+    /** Called on the UI thread when the settings menu changes the mode. */
+    public void applyMode(int m) {
+        if (m < MODE_AUTO || m > MODE_OFF) m = MODE_AUTO;
+        mode = m;
+        if (mode == MODE_OFF) {
+            editing = false;
+            releaseAll();
+            shown = false;
+        } else if (mode == MODE_ON) {
+            shown = true;
+        } else {
+            shown = !controllerConnected(getContext());
+        }
+        updateVisibility();
+        invalidate();
+    }
+
+    /** Called on the UI thread while the native drawer covers the game. */
+    public void setMenuHidden(boolean hidden) {
+        if (menuHidden == hidden) return;
+        menuHidden = hidden;
+        if (hidden) releaseAll();
+        updateVisibility();
+        invalidate();
+    }
+
+    private void updateVisibility() {
+        boolean visible = !menuHidden && (mode != MODE_OFF || editing);
+        setVisibility(visible ? VISIBLE : GONE);
+    }
+
+    /** Open the layout editor from the settings menu (UI thread). */
+    public void openEditor() {
+        shown = true;
+        menuHidden = false;
+        startEditing();
+        updateVisibility();
     }
 
     /** A controller (not the touch screen or a keyboard) is connected. */
@@ -154,7 +206,7 @@ public final class TouchPad extends View {
 
     /** A controller was used: in AUTO the touch controls step aside. */
     public void controllerUsed() {
-        if (!MODE_AUTO.equals(mode) || !shown || editing) return;
+        if (mode != MODE_AUTO || !shown || editing) return;
         shown = false;
         releaseAll();
         invalidate();
@@ -193,7 +245,7 @@ public final class TouchPad extends View {
 
     // --- touch --------------------------------------------------------------------------
 
-    private Control at(float px, float py, boolean withGear) {
+    private Control at(float px, float py, boolean withMenu) {
         Control best = null;
         float bestD = Float.MAX_VALUE;
         for (Control c : controls) {
@@ -201,9 +253,9 @@ public final class TouchPad extends View {
             float d = (float) Math.hypot(px - c.cx(this), py - c.cy(this));
             if (d <= r && d / r < bestD) { best = c; bestD = d / r; }
         }
-        if (best == null && withGear) {
-            float d = (float) Math.hypot(px - gear.cx(this), py - gear.cy(this));
-            if (d <= gear.radius(this) * 1.3f) best = gear;
+        if (best == null && withMenu) {
+            float d = (float) Math.hypot(px - menuBtn.cx(this), py - menuBtn.cy(this));
+            if (d <= menuBtn.radius(this) * 1.3f) best = menuBtn;
         }
         return best;
     }
@@ -212,11 +264,11 @@ public final class TouchPad extends View {
     public boolean onTouchEvent(MotionEvent e) {
         if (!shown) {
             // AUTO with the controls stepped aside: a touch brings them back.
-            if (e.getActionMasked() == MotionEvent.ACTION_DOWN && MODE_AUTO.equals(mode)) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN && mode == MODE_AUTO) {
                 shown = true;
                 invalidate();
             }
-            return MODE_AUTO.equals(mode);
+            return mode == MODE_AUTO;
         }
         if (editing) return edit(e);
         int i = e.getActionIndex(), id = e.getPointerId(i);
@@ -224,7 +276,7 @@ public final class TouchPad extends View {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
                 Control c = at(e.getX(i), e.getY(i), true);
-                if (c == gear) { startEditing(); return true; }
+                if (c == menuBtn) { nativeMenu(); return true; }
                 if (c == null) return e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN;
                 fingers.put(id, c);
                 since.put(id, SystemClock.uptimeMillis());
@@ -376,6 +428,7 @@ public final class TouchPad extends View {
                 editing = false;
                 picked = null;
                 save();
+                updateVisibility();
                 break;
         }
         invalidate();
@@ -415,25 +468,19 @@ public final class TouchPad extends View {
             float y0 = y - (lines.length - 1) * ts * 0.55f + ts * 0.35f;
             for (int l = 0; l < lines.length; l++) g.drawText(lines[l], x, y0 + l * ts * 1.1f, text);
         }
-        drawGear(g);
+        if (!editing) drawMenuButton(g);
         if (editing) drawEditor(g);
     }
 
-    private void drawGear(Canvas g) {
-        float x = gear.cx(this), y = gear.cy(this), r = gear.radius(this);
-        fill.setColor(editing ? 0x80E04040 : 0x33000000);
+    private void drawMenuButton(Canvas g) {
+        float x = menuBtn.cx(this), y = menuBtn.cy(this), r = menuBtn.radius(this);
+        fill.setColor(0x40000000);
         g.drawCircle(x, y, r, fill);
-        line.setColor(0x80FFFFFF);
+        line.setColor(0x90FFFFFF);
         g.drawCircle(x, y, r, line);
-        // A cog: a ring with eight teeth.
-        line.setStrokeWidth(r * 0.16f);
-        g.drawCircle(x, y, r * 0.38f, line);
-        for (int t = 0; t < 8; t++) {
-            double a = t * Math.PI / 4;
-            float c = (float) Math.cos(a), s = (float) Math.sin(a);
-            g.drawLine(x + c * r * 0.46f, y + s * r * 0.46f, x + c * r * 0.68f, y + s * r * 0.68f, line);
-        }
-        line.setStrokeWidth(Math.max(2f, getHeight() * 0.003f));
+        text.setColor(0xE6FFFFFF);
+        text.setTextSize(r * 0.5f);
+        g.drawText("MENU", x, y + r * 0.18f, text);
     }
 
     private void drawEditor(Canvas g) {

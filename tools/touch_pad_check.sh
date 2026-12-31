@@ -115,6 +115,18 @@ int main(void) {
     daytona_input_poll();
     CHECK(g_menu_down == 1 && g_menu_up == 1, "MENU sends F10 down then up");
 
+    /* Touch Controls mode API (desktop stub). */
+    CHECK(daytona_touch_mode_query() == DAYTONA_TOUCH_AUTO, "desktop query defaults to auto");
+    CHECK(daytona_touch_get_mode() == DAYTONA_TOUCH_AUTO, "default cached mode is auto");
+    daytona_touch_set_mode(DAYTONA_TOUCH_OFF);
+    CHECK(daytona_touch_get_mode() == DAYTONA_TOUCH_OFF, "mode off remembered");
+    daytona_touch_set_mode(DAYTONA_TOUCH_ON);
+    CHECK(daytona_touch_get_mode() == DAYTONA_TOUCH_ON, "mode on remembered");
+    daytona_touch_set_mode(99);
+    CHECK(daytona_touch_get_mode() == DAYTONA_TOUCH_AUTO, "invalid mode clamps to auto");
+    daytona_touch_controller_used();
+    daytona_touch_open_editor();
+
     puts("touch_pad check: OK");
     return 0;
 }

@@ -91,12 +91,16 @@ and the touch overlay's MENU button send the same `SC_F10 = 67` through
 
 ## Gamepad and touch
 
-The same popup opens from a controller (Start or Back, see `src/gamepad.c`) and
-from the touch overlay's MENU button on iOS (`daytona_ios_ui.m` ->
-`src/touch_pad.c` -> F10). The overlay's Android layout has no dedicated MENU
-button (that spot is the TouchPad layout editor's gear); a controller's
-Start/Back or a keyboard still opens the menu there. Layouts and the input
-bridge are described in [`BUILD-MOBILE.md`](BUILD-MOBILE.md).
+The same popup/drawer opens from a controller (Start or Back, see
+`src/gamepad.c`), from the touch overlay's MENU button on iOS
+(`daytona_ios_ui.m` -> `src/touch_pad.c` -> F10) and from the matching top-centre
+MENU button on Android (`TouchPad.java` -> `nativeMenu()` -> F10).
+
+On mobile the menu adds `Touch Controls` (Auto / On / Off), Android's
+`Edit Touch Layout` row (the old top-centre gear opened this), and a
+`Choose Key from List` sub-page next to the rebind prompt so Key Bindings can
+be changed without a hardware keyboard (ids `ID_VK_BASE + VK`). Layouts and the
+input bridge are described in [`BUILD-MOBILE.md`](BUILD-MOBILE.md).
 
 ## The hidden cars
 

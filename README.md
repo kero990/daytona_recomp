@@ -232,16 +232,20 @@ Win32 菜单栏的那个窗口，这里把同一批功能换成一个弹出的�
   `[Config] Command=UMAUMA`——就是游戏自己读的那把钥匙，并置位它对应的内存变量。
 - **Key Bindings**：十个键盘动作（左/右/上/下/油门/刹车/视角 1–4）的重绑定与
   `Reset to Defaults`。选中后按下新键即生效并立即写进存档目录的 `DAYTONA.INI`
-  `[Input]`（重启游戏后依然保留，安装目录原文件不动），`Esc` 取消。实时改的就是
-  游戏键盘轮询表 `0xC58430` 的 VK，并同步给手柄/触屏的动作→VK 桥接层；`menu_keys_check.sh`
+  `[Input]`（重启游戏后依然保留，安装目录原文件不动），`Esc` 取消；移动端没有实体键盘时
+  可在提示页点 `Choose Key from List`（从列表选择按键）直接点选。实时改的就是游戏键盘
+  轮询表 `0xC58430` 的 VK，并同步给手柄/触屏的动作→VK 桥接层；`menu_keys_check.sh`
   可自动回归。另外修正了原先 `SC_F10` 常量误写成 44（空格）导致 `F10` 开不了菜单的问题。
 
 `Alt+R` 重开、`Alt+F4` 退出仍然有效：只有"Alt 单独按下再松开"才开菜单，组合键不算。
 
 在 Android / iOS 上，设置菜单不走 SDL 弹窗，而是系统原生的左侧抽屉菜单（Android 用纯 framework
-`ListView`，iOS 用 `UINavigationController` + `UITableView`）：`sub` 子菜单在抽屉里推入新页面，
-返回键/右滑逐级返回，叶子项点击后关闭抽屉并把整数 id 交给游戏循环回调（键位重绑定提示会随之重新
-弹出）。文案跟随系统语言（中文系统显示中文，见 `src/menu_i18n.c`），直接使用系统字体，不内置字库。
+`ListView`，iOS 用 `UINavigationController` + `UITableView`）：屏幕顶部 `MENU` 按钮（以及手柄
+Start/Back、键盘 F10）打开；`sub` 子菜单在抽屉里推入新页面，返回键/右滑逐级返回，叶子项点击后关闭
+抽屉并把整数 id 交给游戏循环回调（键位重绑定提示会随之重新弹出）。菜单里还有 `Touch Controls`
+（自动 / 开启 / 关闭，Auto 下用手柄会自动隐藏、触摸唤回）与 Android 专属的 `Edit Touch Layout`
+（虚拟按键布局编辑）；抽屉打开时触屏按键自动隐藏。文案跟随系统语言（中文系统显示中文，见
+`src/menu_i18n.c`），直接使用系统字体，不内置字库。
 
 细节（每个菜单项对应哪个命令 id、解锁的代码路径）见 [`docs/MENU.md`](docs/MENU.md)，
 后续计划（分辨率、mod、高清材质）见 [`docs/ROADMAP.md`](docs/ROADMAP.md)。

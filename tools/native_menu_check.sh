@@ -101,6 +101,18 @@ int main(void)
     char b[128];
     CHECK(daytona_menu_label_zh("Something Custom: 42", b, sizeof b) == 0, "unknown label returns 0");
 
+    /* Mobile-only rows added for touch controls and the touch key picker. */
+    CHECK(daytona_menu_label_zh("Touch Controls: Auto", b, sizeof b) == 1 &&
+          strcmp(b, "触屏按键：自动") == 0, "Touch Controls auto label");
+    CHECK(daytona_menu_label_zh("Touch Controls: Off", b, sizeof b) == 1 &&
+          strcmp(b, "触屏按键：关闭") == 0, "Touch Controls off label");
+    CHECK(daytona_menu_label_zh("Edit Touch Layout", b, sizeof b) == 1 &&
+          strcmp(b, "编辑触屏按键布局") == 0, "Edit Touch Layout label");
+    CHECK(daytona_menu_label_zh("Choose Key from List", b, sizeof b) == 1 &&
+          strcmp(b, "从列表选择按键") == 0, "Choose Key from List label");
+    CHECK(daytona_menu_label_zh("Left Arrow", b, sizeof b) == 1 &&
+          strcmp(b, "左方向键") == 0, "picker key name label");
+
     puts("native menu bridge check: OK");
     return 0;
 }

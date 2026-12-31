@@ -48,6 +48,7 @@ static const char *value_zh(const char *val, size_t vlen)
         { "Keyboard", "键盘" }, { "PC Pad", "手柄（PC Pad）" },
         { "PC Handle", "方向盘（PC Handle）" },
         { "Fit to desktop", "适应桌面" },
+        { "Auto", "自动" }, { "On", "开启" }, { "Off", "关闭" },
         /* Key names used as values of Key Bindings rows. */
         { "Left Arrow", "左方向键" }, { "Right Arrow", "右方向键" },
         { "Up Arrow", "上方向键" }, { "Down Arrow", "下方向键" },
@@ -87,8 +88,18 @@ int daytona_menu_label_zh(const char *label, char *out, size_t n)
         { "Unlock All Cars", "解锁隐藏车辆" },
         { "Key Bindings", "键位设置" },
         { "Reset to Defaults", "恢复默认键位" },
+        { "Edit Touch Layout", "编辑触屏按键布局" },
+        { "Choose Key from List", "从列表选择按键" },
         { "Restart Race", "重新开始比赛" },
         { "Exit", "退出游戏" },
+        /* Standalone key names in the touch key picker. */
+        { "None", "无" },
+        { "Left Arrow", "左方向键" }, { "Right Arrow", "右方向键" },
+        { "Up Arrow", "上方向键" }, { "Down Arrow", "下方向键" },
+        { "Space", "空格" }, { "Enter", "回车" },
+        { "Backspace", "退格" }, { "Tab", "Tab" },
+        { "Shift", "Shift" }, { "Ctrl", "Ctrl" },
+        { "Insert", "Insert" }, { "Delete", "Delete" },
     };
     static const pair_t prefixes[] = {
         { "Scaling", "画面缩放" },
@@ -100,6 +111,7 @@ int daytona_menu_label_zh(const char *label, char *out, size_t n)
         { "Music Volume", "音乐音量" },
         { "Window Size", "窗口尺寸" },
         { "Control Device", "控制设备" },
+        { "Touch Controls", "触屏按键" },
         { "Bars", "黑边样式" },
     };
 

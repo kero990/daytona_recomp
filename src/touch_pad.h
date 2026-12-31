@@ -16,4 +16,22 @@ void daytona_touch_pad_init(void);
  * the next input poll; the overlay's MENU button uses it. */
 void daytona_touch_request_menu(void);
 
+/* On-screen controls visibility mode (settings menu: Touch Controls). */
+enum {
+    DAYTONA_TOUCH_AUTO = 0,   /* show until a controller is used */
+    DAYTONA_TOUCH_ON   = 1,   /* always show */
+    DAYTONA_TOUCH_OFF  = 2    /* never show */
+};
+
+/* Read the platform's persisted mode (AUTO when unknown). */
+int  daytona_touch_mode_query(void);
+/* Cached mode last set by daytona_touch_set_mode(). */
+int  daytona_touch_get_mode(void);
+/* Push the mode to the platform UI and persist it there. */
+void daytona_touch_set_mode(int mode);
+/* A controller was used: in AUTO the touch controls step aside. */
+void daytona_touch_controller_used(void);
+/* Open the Android on-screen layout editor (no-op elsewhere). */
+void daytona_touch_open_editor(void);
+
 #endif

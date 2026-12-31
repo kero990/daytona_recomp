@@ -64,14 +64,18 @@ DAYTONA.INI [Input] 的键位（overlay 优先）
 | GAS | 右下 (0.86, 0.72)，0.24 | `ACCEL` |
 | BRK | 下方 (0.68, 0.83)，0.17 | `BREAK` |
 | V1–V3 / V4 | 右上 (0.70/0.81/0.91, 0.40) 与 (0.91, 0.56) | `V1`–`V4` |
-| MENU | 顶部中间 (0.50, 0.07)，0.10 | 打开宿主设置菜单（F10）；仅 iOS。Android 该位置是布局编辑器齿轮，开菜单目前用手柄 Start/Back 或键盘 |
+| MENU | 顶部中间 (0.50, 0.07)，0.10 | 打开原生设置抽屉（等价 F10）；Android / iOS 通用 |
 
-- Android：`TouchPad.java`（移植自 re3-recomp MIT 实现）支持多点触控、AUTO/ON/OFF
-  模式、齿轮编辑布局并保存到 SharedPreferences。
+- Android：`TouchPad.java`（移植自 re3-recomp MIT 实现）支持多点触控、顶部 `MENU` 按钮；
+- 触屏显示模式（两端一致）：设置菜单 **Touch Controls** = `Auto`（默认，无手柄时显示，
+  一有手柄输入自动让开，之后触摸屏幕重新唤出）/ `On`（常显）/ `Off`（关闭）。
+- **布局编辑（Android）**：入口移到设置菜单 **Edit Touch Layout**，进入后拖动控件改位置、
+  `SMALLER`/`BIGGER` 调大小、`RESET` 还原、`DONE` 保存到 SharedPreferences；菜单按钮本身
+  不可编辑。iOS 仍为固定布局（无编辑器）。
 - iOS：`platform/ios/daytona_ios_ui.m` 的 `DaytonaTouchPadView` 提供同一套默认布局与
-  MENU 键；只在按到控件的点接管触摸，其余触摸落到 SDL 画面上（游戏内菜单、宿主菜单
-  的鼠标操作仍可用）。多点触控与摇杆/按钮间滑动已接；**固定布局，尚无编辑器与 AUTO
-  隐藏**，待后续迭代。
+  MENU 键；只在按到控件的点接管触摸，其余触摸落到 SDL 画面上（游戏内菜单仍可用）。已接
+  多点触控、摇杆/按钮间滑动、Auto/On/Off 与手柄使用自动隐藏（Auto 下点一下屏幕唤回）。
+- 原生抽屉菜单打开时，两端都会自动隐藏触屏控件并释放正在按住的油门/刹车。
 
 ## Android 构建
 
@@ -114,10 +118,12 @@ adb logcat -s SDL daytona_recomp DEBUG
   旧的 `game/` 先改名 `game.old` 备份，失败自动回滚，非破坏式更新。导入失败对话框会显示原因
   并允许直接重试，不会直接退出游戏；只有点“退出”才结束进程。
 - 也可以提前 `adb push` 到该目录；`src/platform.c` 会连同 `game/<子目录>/` 一起查找。
-- 菜单：触屏 `MENU` / 手柄 Start / 键盘 `F10` 打开的是 Android 原生左侧抽屉（`NativeMenu.java`，
-  纯 framework 控件，无 androidx 依赖），子页在抽屉内推入，实体返回键逐级返回。菜单树由
-  `src/native_menu.c` 序列化为 JSON 交给 Java，点击结果只把整数 id 投进无锁队列，在游戏循环里
-  调 `chosen(id)`。系统语言为中文时显示中文文案（`src/menu_i18n.c`），字体直接用系统默认字体。
+- 菜单：触屏顶部 `MENU` 按钮 / 手柄 Start/Back / 键盘 `F10` 打开的是 Android 原生左侧抽屉
+  （`NativeMenu.java`，纯 framework 控件，无 androidx 依赖），子页在抽屉内推入，实体返回键逐级
+  返回。菜单树由 `src/native_menu.c` 序列化为 JSON 交给 Java，点击结果只把整数 id 投进无锁队列，
+  在游戏循环里调 `chosen(id)`。系统语言为中文时显示中文文案（`src/menu_i18n.c`），字体直接用
+  系统默认字体。菜单内 `Touch Controls` 切换 Auto/On/Off，`Edit Touch Layout` 进入触屏布局编辑；
+  键位修改除按外接键盘外，还可在改键提示页点 **Choose Key from List** 从屏幕列表选键。
 - 存档与设置写到 `Android/data/com.daytona.recomp/files/daytona_recomp/`。
 - CD 音乐可选：把 WAV 音轨放到游戏目录的 `cdda/`。
 
@@ -181,7 +187,9 @@ cmake --build build-ios --config Release -- \
      文件共享 / Windows iTunes 文件共享拖入，然后点“重新检查”。
 4. `Documents/`、`Documents/game/` 或 `Documents/<任意一层子目录>/` 都会被识别（大小写不敏感），
    要求 `DAYTONA.EXE`、`RES_USA.DLL`、`COURSE0.BIN` 存在；`DAYTONA.INI`、`DAYTONA.DAT` 自动生成，
-   不要求导入。菜单打开时触屏按钮自动隐藏；菜单文案跟随系统语言（中文系统显示中文）。
+   不要求导入。顶部 `MENU` 按钮 / 手柄 Start/Back / 键盘 F10 打开原生抽屉；菜单打开时触屏按钮
+   自动隐藏；菜单文案跟随系统语言（中文系统显示中文）。触屏模式（Auto/On/Off）与改键列表
+   （**Choose Key from List**）与 Android 相同。
 5. 存档与设置在 `Documents/daytona_recomp/`（`src/paths.c` + overlay），启动日志在
    `Documents/daytona.log`。CD 音乐可选：把 WAV 放在游戏目录的 `cdda/`。
 
@@ -204,7 +212,9 @@ cmake --build build-ios --config Release -- \
   侧载验证（首次导入流程、触摸坐标、横屏、UIScene 生命周期）。
 - Android 壳与虚拟按键自移植后尚未在真机复测；`build_android.sh` 的 NDK/Gradle 路径由 CI
   构建验证，真机仍需复测 SAF 导入与触控。
-- iOS 虚拟按键为固定布局（无编辑器、无手柄连接时自动隐藏）；Android 的布局编辑器在
-  Java 侧已有。
+- iOS 虚拟按键为固定布局（无布局编辑器；支持 Auto/On/Off，Auto 下首次手柄输入后隐藏、
+  点屏幕唤回）；Android 的布局编辑器在设置菜单 `Edit Touch Layout` 中。
+- 触屏改键：改键提示页的 `Choose Key from List` 提供常用键（方向/回车/空格/字母/数字/
+  F1–F12 等），外接键盘仍可按任意键捕获、Esc 取消。
 - 移动端软键盘/文本输入未接（游戏内改名等场景不受影响）；手柄热插拔每 60 帧轮询一次。
 - 移动包不含任何游戏数据；请勿把游戏文件放进 app/APK 的 bundle 或 `assets/`。

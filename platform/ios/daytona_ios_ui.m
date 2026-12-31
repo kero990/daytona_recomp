@@ -604,6 +604,10 @@ static int dy_at_point(CGPoint p, CGSize sz)
     return best;
 }
 
+/* 0 = AUTO, 1 = ON, 2 = OFF (DAYTONA_TOUCH_* in src/touch_pad.h). */
+static int g_touch_mode = -1;
+static int touch_mode_ensure(void);
+
 @interface DaytonaTouchPadView : UIView
 @end
 
@@ -612,12 +616,16 @@ static int dy_at_point(CGPoint p, CGSize sz)
     UITouch *_stickTouch;
     int _sent;
     float _knobX, _knobY;
+    int _mode;
+    BOOL _autoHidden, _menuHidden;
+    UITapGestureRecognizer *_reviveTap;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
 {
     self = [super initWithFrame:frame];
     if (self) {
+        _mode = touch_mode_ensure();
         _active = [[NSMutableSet alloc] init];
         _sent = 0;
         self.backgroundColor = [UIColor clearColor];
@@ -704,6 +712,86 @@ static int dy_at_point(CGPoint p, CGSize sz)
     _knobX = _knobY = 0.0f;
     _sent = 0;
     daytona_touch_set_bits(0);
+    [self setNeedsDisplay];
+}
+
+/* ---- visibility mode (Touch Controls: AUTO / ON / OFF) ------------------ */
+
+- (void)installReviveTap
+{
+    if (_reviveTap != nil || self.superview == nil)
+        return;
+    _reviveTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(reviveTapped)];
+    _reviveTap.cancelsTouchesInView = NO;
+    _reviveTap.delaysTouchesBegan = NO;
+    _reviveTap.delaysTouchesEnded = NO;
+    [self.superview addGestureRecognizer:_reviveTap];
+}
+
+- (void)removeReviveTap
+{
+    if (_reviveTap == nil)
+        return;
+    UIView *host = self.superview;
+    if (host != nil)
+        [host removeGestureRecognizer:_reviveTap];
+    _reviveTap = nil;
+}
+
+- (void)reviveTapped
+{
+    if (_mode != 0 || !_autoHidden)
+        return;
+    _autoHidden = NO;
+    [self refreshHidden];
+}
+
+- (void)refreshHidden
+{
+    BOOL hide = (_mode == 2) || _menuHidden || (_mode == 0 && _autoHidden);
+    self.hidden = hide;
+    if (_mode == 0 && _autoHidden && !_menuHidden)
+        [self installReviveTap];          /* a touch brings the controls back */
+    else
+        [self removeReviveTap];
+}
+
+- (void)applyMode:(int)mode
+{
+    if (mode < 0 || mode > 2)
+        mode = 0;
+    _mode = mode;
+    if (mode == 2) {
+        [self releaseAll];
+        _autoHidden = YES;
+    } else if (mode == 1) {
+        _autoHidden = NO;
+    } else {
+        _autoHidden = NO;                 /* start shown until a controller is used */
+    }
+    [self refreshHidden];
+    [self setNeedsDisplay];
+}
+
+- (void)setMenuHidden:(int)hidden
+{
+    BOOL h = hidden != 0;
+    if (_menuHidden == h)
+        return;
+    _menuHidden = h;
+    if (h)
+        [self releaseAll];
+    [self refreshHidden];
+    [self setNeedsDisplay];
+}
+
+- (void)controllerUsed
+{
+    if (_mode != 0 || _menuHidden || _autoHidden)
+        return;
+    _autoHidden = YES;
+    [self releaseAll];
+    [self refreshHidden];
     [self setNeedsDisplay];
 }
 
@@ -795,14 +883,52 @@ static int dy_at_point(CGPoint p, CGSize sz)
 
 static __weak DaytonaTouchPadView *g_touch_pad;
 
+static int touch_mode_ensure(void)
+{
+    if (g_touch_mode < 0) {
+        NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+        if ([d objectForKey:@"daytona_touch_mode"] != nil)
+            g_touch_mode = (int)[d integerForKey:@"daytona_touch_mode"];
+        else
+            g_touch_mode = 0;
+        if (g_touch_mode < 0 || g_touch_mode > 2)
+            g_touch_mode = 0;
+    }
+    return g_touch_mode;
+}
+
+int daytona_ios_touch_mode(void)
+{
+    return touch_mode_ensure();
+}
+
+void daytona_ios_touch_set_mode(int mode)
+{
+    if (mode < 0 || mode > 2)
+        mode = 0;
+    g_touch_mode = mode;
+    [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:@"daytona_touch_mode"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [g_touch_pad applyMode:mode];
+    });
+}
+
+void daytona_ios_touch_controller_used(void)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [g_touch_pad controllerUsed];
+    });
+}
+
 /* Called by daytona_ios_menu.m while the native drawer is on screen. */
 void daytona_ios_touch_set_hidden(int hidden)
 {
+    int h = hidden ? 1 : 0;
     if ([NSThread isMainThread]) {
-        g_touch_pad.hidden = hidden ? YES : NO;
+        [g_touch_pad setMenuHidden:h];
     } else {
         dispatch_async(dispatch_get_main_queue(), ^{
-            g_touch_pad.hidden = hidden ? YES : NO;
+            [g_touch_pad setMenuHidden:h];
         });
     }
 }
@@ -839,6 +965,7 @@ int daytona_ios_touch_attach(void)
     DaytonaTouchPadView *pad = [[DaytonaTouchPadView alloc] initWithFrame:host.bounds];
     [host addSubview:pad];
     g_touch_pad = pad;
+    [pad applyMode:touch_mode_ensure()];
     fprintf(stderr, "[ios] touch controls attached\n");
     return 1;
 }

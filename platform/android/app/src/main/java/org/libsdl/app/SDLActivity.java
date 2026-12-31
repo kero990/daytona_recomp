@@ -1872,6 +1872,43 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         NativeMenu.hide(mSingleton);
     }
 
+    /* --- on-screen touch controls (TouchPad.java / src/touch_pad.c) -------- */
+    public static int getTouchMode() {
+        return mSingleton != null ? com.daytona.recomp.TouchPad.modeInt(mSingleton) : 0;
+    }
+
+    /** Called from native code when the Touch Controls menu item changes. */
+    public static void setTouchMode(final int mode) {
+        final Activity a = mSingleton;
+        if (a != null) com.daytona.recomp.TouchPad.persistMode(a, mode);
+        final com.daytona.recomp.TouchPad tp = mTouchPad;
+        if (tp != null) tp.post(new Runnable() {
+            @Override public void run() { tp.applyMode(mode); }
+        });
+    }
+
+    public static void touchControllerUsed() {
+        final com.daytona.recomp.TouchPad tp = mTouchPad;
+        if (tp != null) tp.post(new Runnable() {
+            @Override public void run() { tp.controllerUsed(); }
+        });
+    }
+
+    public static void touchOpenEditor() {
+        final com.daytona.recomp.TouchPad tp = mTouchPad;
+        if (tp != null) tp.post(new Runnable() {
+            @Override public void run() { tp.openEditor(); }
+        });
+    }
+
+    /** Hides/restores the on-screen controls while the native drawer is up. */
+    public static void setTouchMenuHidden(final boolean hidden) {
+        final com.daytona.recomp.TouchPad tp = mTouchPad;
+        if (tp != null) tp.post(new Runnable() {
+            @Override public void run() { tp.setMenuHidden(hidden); }
+        });
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (GameImporter.onActivityResult(requestCode, resultCode, data)) return;

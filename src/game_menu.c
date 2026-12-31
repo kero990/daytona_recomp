@@ -25,6 +25,7 @@
 #include "input_bridge.h"
 #include "mci.h"
 #include "paths.h"
+#include "touch_pad.h"
 #if defined(__ANDROID__) || defined(DAYTONA_IOS)
 #include "native_menu.h"
 #endif
@@ -61,6 +62,9 @@ enum {
     ID_DEV_KEYBOARD = 1400, ID_DEV_PAD, ID_DEV_HANDLE,
     ID_UNLOCK = 1500, ID_RESTART, ID_EXIT,
     ID_KEY_0 = 1600, ID_KEY_RESET = 1611, ID_KEY_PROMPT,
+    ID_TOUCH_AUTO = 1700, ID_TOUCH_ON, ID_TOUCH_OFF, ID_TOUCH_LAYOUT = 1710,
+    /* Touch key picker rows: id = ID_VK_BASE + Windows VK code (0..255). */
+    ID_VK_BASE = 2000,
 };
 
 static const char *k_scales[] = { "sharp", "smooth", "crt", "nearest", "integer" };
@@ -76,7 +80,7 @@ static const char *const k_dev_names[3] = { "Keyboard", "PC Pad", "PC Handle" };
 
 static int g_fs = 1, g_bars, g_scale, g_clip, g_bg, g_sprite, g_motion;
 static int g_bgdisp = 1, g_seethru, g_vol = 8, g_music = 8, g_device, g_unlock;
-static int g_winsize = 1;
+static int g_winsize = 1, g_touch_mode = DAYTONA_TOUCH_AUTO;
 
 /* ---- settings this host owns ------------------------------------------- */
 
@@ -266,11 +270,22 @@ enum { MAX_ROWS = 32 };
 static hle_menu_item_t sub_scale[8], sub_clip[3], sub_bg[3], sub_sprite[3];
 static hle_menu_item_t sub_motion[2], sub_bars[2], sub_dev[3], sub_winsize[4];
 static hle_menu_item_t sub_vol[11], sub_music[11];
-static hle_menu_item_t sub_keys[11], prompt_rows[1];
+static hle_menu_item_t sub_keys[11], prompt_rows[2];
 static hle_menu_item_t rows[MAX_ROWS];
+#if defined(__ANDROID__) || defined(DAYTONA_IOS)
+static hle_menu_item_t sub_touch[3];
+#define MAX_PICK_ROWS 64
+static hle_menu_item_t pick_rows[MAX_PICK_ROWS];
+static int pick_count;
+static char pick_label_letters[26][2], pick_label_digits[10][2], pick_label_fkeys[12][4];
+static const char *const k_touch_names[3] = { "Auto", "On", "Off" };
+#endif
 
 static char label_scale[64], label_clip[40], label_bg[40], label_sprite[40];
 static char label_motion[40], label_vol[40], label_music[40], label_winsize[64], label_dev[64];
+#if defined(__ANDROID__) || defined(DAYTONA_IOS)
+static char label_touch[64];
+#endif
 static char label_vol_item[11][16], label_music_item[11][16];
 
 /* ---- key bindings ----------------------------------------------------------
@@ -379,6 +394,41 @@ static hle_menu_item_t rule(void)
     return it;                                  /* label == NULL: a separator */
 }
 
+#if defined(__ANDROID__) || defined(DAYTONA_IOS)
+/* Keys offered by "Choose Key from List" between a rebind row and the next
+ * menu open: the touch screen has no keyboard, so tapping one of these rows
+ * sends ID_VK_BASE + VK through chosen(), the same path a captured key takes. */
+static void build_pick_rows(void)
+{
+    static const struct { const char *label; int vk; } named[] = {
+        { "Left Arrow", 0x25 }, { "Up Arrow", 0x26 },
+        { "Right Arrow", 0x27 }, { "Down Arrow", 0x28 },
+        { "Space", 0x20 }, { "Enter", 0x0D }, { "Tab", 0x09 },
+        { "Backspace", 0x08 }, { "Delete", 0x2E }, { "Insert", 0x2D },
+        { "Shift", 0x10 }, { "Ctrl", 0x11 },
+    };
+    int n = 0;
+    pick_rows[n++] = row("None", NULL, ID_VK_BASE, 0);
+    for (size_t i = 0; i < sizeof named / sizeof named[0]; i++)
+        pick_rows[n++] = row(named[i].label, NULL, ID_VK_BASE + named[i].vk, 0);
+    for (int i = 0; i < 26; i++) {
+        pick_label_letters[i][0] = (char)('A' + i);
+        pick_label_letters[i][1] = 0;
+        pick_rows[n++] = row(pick_label_letters[i], NULL, ID_VK_BASE + 'A' + i, 0);
+    }
+    for (int i = 0; i < 10; i++) {
+        pick_label_digits[i][0] = (char)('0' + i);
+        pick_label_digits[i][1] = 0;
+        pick_rows[n++] = row(pick_label_digits[i], NULL, ID_VK_BASE + '0' + i, 0);
+    }
+    for (int i = 0; i < 12; i++) {
+        snprintf(pick_label_fkeys[i], sizeof pick_label_fkeys[i], "F%d", i + 1);
+        pick_rows[n++] = row(pick_label_fkeys[i], NULL, ID_VK_BASE + 0x70 + i, 0);
+    }
+    pick_count = n;
+}
+#endif
+
 /* Every label is rebuilt on open because most of them carry the value they
  * set: a menu that says "Scaling: sharp" is a settings screen, one that says
  * "Scaling" is a list of verbs. */
@@ -402,6 +452,9 @@ static int build(void)
         snprintf(label_dev, sizeof label_dev, "Control Device: %s", k_dev_names[g_device]);
     else
         snprintf(label_dev, sizeof label_dev, "Control Device");
+#if defined(__ANDROID__) || defined(DAYTONA_IOS)
+    snprintf(label_touch, sizeof label_touch, "Touch Controls: %s", k_touch_names[g_touch_mode]);
+#endif
 
     for (int i = 0; i < N_SCALES; i++)
         sub_scale[i] = row(k_scales[i], NULL, ID_SCALE_0 + i, i == g_scale);
@@ -426,6 +479,10 @@ static int build(void)
         sub_vol[i] = row(label_vol_item[i], NULL, ID_VOL_0 + i, i == g_vol);
         sub_music[i] = row(label_music_item[i], NULL, ID_MUSIC_0 + i, i == g_music);
     }
+#if defined(__ANDROID__) || defined(DAYTONA_IOS)
+    for (int i = 0; i < 3; i++)
+        sub_touch[i] = row(k_touch_names[i], NULL, ID_TOUCH_AUTO + i, i == g_touch_mode);
+#endif
 
     int n = 0;
     rows[n++] = row("Fullscreen", "F11", ID_FULLSCREEN, g_fs);
@@ -446,6 +503,12 @@ static int build(void)
     rows[n++] = group(label_music, sub_music, 11);
     rows[n++] = rule();
     rows[n++] = group(label_dev, sub_dev, 3);
+#if defined(__ANDROID__) || defined(DAYTONA_IOS)
+    rows[n++] = group(label_touch, sub_touch, 3);
+#if defined(__ANDROID__)
+    rows[n++] = row("Edit Touch Layout", NULL, ID_TOUCH_LAYOUT, 0);
+#endif
+#endif
     rows[n++] = rule();
     rows[n++] = row("Unlock All Cars", NULL, ID_UNLOCK, g_unlock);
     /* Kept after Unlock All Cars (row 14 of the selectable items). */
@@ -543,13 +606,30 @@ static void chosen(int id)
         game_command(g_device == 0 ? CMD_DEV_KEYBOARD : g_device == 1 ? CMD_DEV_PAD : CMD_DEV_HANDLE);
     } else if (id == ID_UNLOCK) {
         set_unlock(!g_unlock);
+    } else if (id >= ID_TOUCH_AUTO && id <= ID_TOUCH_OFF) {
+        g_touch_mode = id - ID_TOUCH_AUTO;
+        daytona_touch_set_mode(g_touch_mode);
+    } else if (id == ID_TOUCH_LAYOUT) {
+        daytona_touch_open_editor();
     } else if (id >= ID_KEY_0 && id < ID_KEY_0 + 10) {
         g_capture_idx = id - ID_KEY_0;
         snprintf(prompt_label, sizeof prompt_label, "Press a key for %s (Esc cancels)", k_key_label[g_capture_idx]);
         prompt_rows[0] = row(prompt_label, NULL, ID_KEY_PROMPT, 0);
+#if defined(__ANDROID__) || defined(DAYTONA_IOS)
+        prompt_rows[1] = group("Choose Key from List", pick_rows, pick_count);
+        hle_screen_menu(prompt_rows, 2, chosen);
+#else
         hle_screen_menu(prompt_rows, 1, chosen);
+#endif
     } else if (id == ID_KEY_PROMPT) {
         g_capture_idx = -1;               /* clicked the prompt: cancel */
+    } else if (id >= ID_VK_BASE && id < ID_VK_BASE + 256) {
+        /* A touch key-picker row chosen instead of a physical key. */
+        if (g_capture_idx >= 0) {
+            set_key_vk(g_capture_idx, (uint16_t)(id - ID_VK_BASE));
+            g_capture_idx = -1;
+            hle_screen_menu(rows, build(), chosen);
+        }
     } else if (id == ID_KEY_RESET) {
         reset_keys();
         hle_screen_menu(rows, build(), chosen);
@@ -736,6 +816,11 @@ void daytona_menu_install(void)
     hle_screen_key_hook = key_hook;
     hle_screen_capture_hook = capture_key;
 #if defined(__ANDROID__) || defined(DAYTONA_IOS)
+    build_pick_rows();
+    g_touch_mode = daytona_touch_mode_query();
+    if (g_touch_mode < DAYTONA_TOUCH_AUTO || g_touch_mode > DAYTONA_TOUCH_OFF)
+        g_touch_mode = DAYTONA_TOUCH_AUTO;
+    daytona_touch_set_mode(g_touch_mode);
     daytona_native_menu_install();
 #endif
 }

@@ -26,6 +26,7 @@
 #include "win32hle.h"
 #include "input_bridge.h"
 #include "gamepad.h"
+#include "touch_pad.h"
 
 /* Matches game_menu.c's SC_F10 (SDL_SCANCODE_F10 = USB HID usage 0x43) */
 #define PAD_MENU_SCANCODE 67
@@ -73,6 +74,7 @@ static SDL_GameController *g_pads[MAX_PADS];
 static unsigned g_polls;
 static int g_trace;
 static int g_menu_was;
+static int g_pad_active;
 static uint16_t g_prev_actions;
 
 static void open_pads(void) {
@@ -144,6 +146,15 @@ static void pad_poll(void) {
             fprintf(stderr, "[pad] %s\n", k_action_names[a]);
     }
     g_prev_actions = actions;
+
+    /* Tell the on-screen controls a controller is in use, so AUTO mode can
+     * get out of the way (a touch brings them back on Android/iOS). */
+    {
+        int active = actions != 0 || menu != 0;
+        if (active && !g_pad_active)
+            daytona_touch_controller_used();
+        g_pad_active = active;
+    }
 
     /* Start/Back tap opens the same host menu as F10. */
     if (menu && !g_menu_was && hle_screen_key_hook) {

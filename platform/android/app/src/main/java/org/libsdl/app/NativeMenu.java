@@ -205,6 +205,7 @@ public final class NativeMenu {
         overlay.addView(panel, lp);
 
         sOverlay = overlay;
+        SDLActivity.setTouchMenuHidden(true);
     }
 
     private static void bringOverlayToFront(Activity activity) {
@@ -258,9 +259,10 @@ public final class NativeMenu {
         if (sOverlay != null) {
             ViewGroup p = (ViewGroup) sOverlay.getParent();
             if (p != null) p.removeView(sOverlay);
+            sOverlay = null;
+            sStack.clear();
+            SDLActivity.setTouchMenuHidden(false);
         }
-        sOverlay = null;
-        sStack.clear();
     }
 
     private static boolean isZh() {
