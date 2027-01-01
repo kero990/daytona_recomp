@@ -38,13 +38,14 @@ import android.view.View;
 public final class TouchPad extends View {
     /** Action bits, matching DAYTONA_ACT_* in src/input_bridge.h. */
     public static final int LEFT = 1 << 0, RIGHT = 1 << 1, UP = 1 << 2, DOWN = 1 << 3,
-            ACCEL = 1 << 4, BREAK = 1 << 5, V1 = 1 << 6, V2 = 1 << 7, V3 = 1 << 8, V4 = 1 << 9;
+            ACCEL = 1 << 4, BREAK = 1 << 5, V1 = 1 << 6, V2 = 1 << 7, V3 = 1 << 8, V4 = 1 << 9,
+            ENTER = 1 << 10;
 
     /** Display modes, matching DAYTONA_TOUCH_* in src/touch_pad.h. */
     public static final int MODE_AUTO = 0, MODE_ON = 1, MODE_OFF = 2;
     private static final String[] MODE_NAMES = { "auto", "on", "off" };
     public static final String PREF_MODE = "touch";
-    private static final String PREFS = "touch", PREFS_SETTINGS = "settings", PREF_LAYOUT = "layout";
+    private static final String PREFS = "touch", PREFS_SETTINGS = "settings", PREF_LAYOUT = "layout_v2";
 
     /** How long a combo holds its first bits before it taps the others, and the tap's beat. */
     private static final long COMBO_DELAY_MS = 280, COMBO_TAP_MS = 110;
@@ -83,16 +84,20 @@ public final class TouchPad extends View {
         float cy(View v) { return y * v.getHeight(); }
     }
 
-    /** Default landscape layout for Daytona: steering on the left, pedals on the right. */
+    /** Default landscape layout for Daytona: steering on the left, pedals on the
+     *  right, and the view buttons in a compact row along the top edge so they
+     *  stay clear of the pedals. ENTER drives the game's VK_RETURN prompts
+     *  (start screen) that no [Input] binding covers. */
     public static Control[] defaultControls() {
         return new Control[] {
             Control.stick(0.16f, 0.68f, 0.34f),
             Control.button("accel", "GAS", ACCEL, 0.86f, 0.72f, 0.24f),
             Control.button("break", "BRK", BREAK, 0.68f, 0.83f, 0.17f),
-            Control.button("v1", "V1", V1, 0.70f, 0.40f, 0.12f),
-            Control.button("v2", "V2", V2, 0.81f, 0.40f, 0.12f),
-            Control.button("v3", "V3", V3, 0.91f, 0.40f, 0.12f),
-            Control.button("v4", "V4", V4, 0.91f, 0.56f, 0.12f),
+            Control.button("enter", "ENTER", ENTER, 0.36f, 0.10f, 0.13f),
+            Control.button("v1", "V1", V1, 0.65f, 0.10f, 0.11f),
+            Control.button("v2", "V2", V2, 0.74f, 0.10f, 0.11f),
+            Control.button("v3", "V3", V3, 0.83f, 0.10f, 0.11f),
+            Control.button("v4", "V4", V4, 0.92f, 0.10f, 0.11f),
         };
     }
 

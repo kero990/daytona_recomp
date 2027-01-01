@@ -102,6 +102,16 @@ int main(void) {
     CHECK(daytona_input_action_vk(DAYTONA_ACT_LEFT)  == 0x25, "LEFT from [Input]");
     CHECK(daytona_input_action_vk(DAYTONA_ACT_ACCEL) == 0x58, "ACCEL from [Input]");
     CHECK(daytona_input_action_vk(DAYTONA_ACT_BREAK) == 0x5A, "BREAK from [Input]");
+    CHECK(daytona_input_action_vk(DAYTONA_ACT_ENTER) == 0x0D, "ENTER fixed to VK_RETURN");
+
+    /* 0. the fixed ENTER action drives VK_RETURN and releases cleanly */
+    calls = 0;
+    daytona_input_set(DAYTONA_SRC_TOUCH, DAYTONA_ACT_ENTER, 1);
+    daytona_input_poll();
+    CHECK(calls == 1 && log_vk(0) == 0x0D && log_down(0) == 1 && vk_state(0x0D), "ENTER down");
+    daytona_input_set(DAYTONA_SRC_TOUCH, DAYTONA_ACT_ENTER, 0);
+    daytona_input_poll();
+    CHECK(calls == 2 && log_vk(1) == 0x0D && log_down(1) == 0 && !vk_state(0x0D), "ENTER up");
 
     /* 1. one edge on press, one on release, nothing on steady frames */
     calls = 0;

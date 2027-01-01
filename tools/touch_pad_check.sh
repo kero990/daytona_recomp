@@ -17,9 +17,17 @@ j = open(sys.argv[2]).read()
 c_actions = re.search(r'enum\s*\{(.*?)DAYTONA_ACT_COUNT', h, re.S).group(1)
 c_names = re.findall(r'DAYTONA_ACT_(\w+)', c_actions)
 j_line = re.search(r'public static final int LEFT =.*?;', j, re.S).group(0)
-j_names = re.findall(r'\b(LEFT|RIGHT|UP|DOWN|ACCEL|BREAK|V1|V2|V3|V4)\s*=\s*1\s*<<\s*(\d+)', j_line)
+j_names = re.findall(r'\b(LEFT|RIGHT|UP|DOWN|ACCEL|BREAK|V1|V2|V3|V4|ENTER)\s*=\s*1\s*<<\s*(\d+)', j_line)
 assert [n for n, _ in j_names] == c_names, (j_names, c_names)
 assert [int(b) for _, b in j_names] == list(range(len(c_names))), j_names
+
+# Default layout: the four view buttons sit along the top edge, and a
+# dedicated ENTER button is present for the game's VK_RETURN prompts.
+layout = re.search(r'defaultControls\(\)\s*\{.*?return new Control\[\]\s*\{(.*?)\};', j, re.S).group(1)
+for name in ('v1', 'v2', 'v3', 'v4'):
+    m = re.search(r'Control\.button\("%s",\s*"[^"]*",\s*V\d,\s*([0-9.]+)f,\s*([0-9.]+)f,\s*([0-9.]+)f\)' % name, layout)
+    assert m and float(m.group(2)) <= 0.2, (name, m.group(0) if m else None)
+assert re.search(r'Control\.button\("enter",\s*"ENTER",\s*ENTER,', layout), layout
 print("touch_pad bits check: OK")
 PY
 
@@ -108,6 +116,14 @@ int main(void) {
     daytona_touch_set_bits(0);
     daytona_input_poll();
     CHECK(DOWN(0x58), "physical key survives touch release");
+
+    /* ENTER button bit drives VK_RETURN (0x0D), the start-screen key. */
+    daytona_touch_set_bits(1 << DAYTONA_ACT_ENTER);
+    daytona_input_poll();
+    CHECK(DOWN(0x0D), "ENTER = VK_RETURN");
+    daytona_touch_set_bits(0);
+    daytona_input_poll();
+    CHECK(!DOWN(0x0D), "ENTER released");
 
     /* MENU button queues an F10 tap delivered by the poller. */
     g_menu_down = g_menu_up = 0;

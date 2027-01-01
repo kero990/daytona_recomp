@@ -268,8 +268,12 @@ public final class GameImporter {
             if (!gameRoot.renameTo(staged)) {
                 copyLocalTree(gameRoot, staged);
             }
+            /* Only the wrapper directory is discarded; when the boot files sit
+             * directly in tmp (a picked game folder, or a ZIP without a top
+             * folder) staged *is* tmp and must survive for the move below. */
+            deleteTree(tmp);
         }
-        deleteTree(tmp);
+        canonicalizeBootFiles(staged);
 
         File dst = new File(base, "game");
         File old = new File(base, "game.old");
@@ -312,6 +316,22 @@ public final class GameImporter {
         return findCi(dir, "DAYTONA.EXE") != null
                 && findCi(dir, "RES_USA.DLL") != null
                 && findCi(dir, "COURSE0.BIN") != null;
+    }
+
+    /**
+     * The three required files are matched without regard to case (Windows is
+     * case-insensitive), then renamed to their canonical upper-case spelling
+     * so every later host lookup sees the same names as the retail install.
+     */
+    private static void canonicalizeBootFiles(File dir) {
+        if (dir == null) return;
+        String[] wanted = { "DAYTONA.EXE", "RES_USA.DLL", "COURSE0.BIN" };
+        for (String want : wanted) {
+            File direct = new File(dir, want);
+            if (direct.isFile()) continue;
+            File found = findCi(dir, want);
+            if (found != null && !found.equals(direct)) found.renameTo(direct);
+        }
     }
 
     private static File findCi(File dir, String name) {

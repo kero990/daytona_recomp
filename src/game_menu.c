@@ -762,8 +762,8 @@ static int key_hook(int scancode, int down)
     if (alt_down)
         alt_used = 1;                 /* Alt+key is a command, not a tap */
     if (scancode == SC_F10 && down) {
-        /* Toggle from any caller: SDL keys, gamepad Start/Back and touch MENU
-         * all reach here (the latter two call the hook directly). */
+        /* Toggle from any caller: SDL keys, gamepad Back/long Start and touch
+         * MENU all reach here (the latter two call the hook directly). */
         if (hle_screen_menu_open()) hle_screen_menu_close();
         else open_menu();
         return 1;

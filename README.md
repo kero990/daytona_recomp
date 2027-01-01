@@ -214,7 +214,9 @@ size + sha256 决定。
 **油门是 `X` 不是 `↑`**。用 `↑` 当油门，车只会以起跑速度往前滑然后撞墙。
 
 手柄与虚拟按键的动作也汇聚到这张键位表上（`src/input_bridge.c`）；手柄默认映射、虚拟按键
-布局与移动端导入步骤见 [`docs/BUILD-MOBILE.md`](docs/BUILD-MOBILE.md)。
+布局与移动端导入步骤见 [`docs/BUILD-MOBILE.md`](docs/BUILD-MOBILE.md)。`Enter` 不在游戏的
+十个 `[Input]` 绑定里，由桥接层作为固定动作直接注入 `VK_RETURN`：虚拟按键有独立 `ENTER`
+键，手柄 Start 即 Enter（长按 Start 或 Back 才开宿主菜单）。
 
 ## 设置菜单
 
@@ -241,7 +243,7 @@ Win32 菜单栏的那个窗口，这里把同一批功能换成一个弹出的�
 
 在 Android / iOS 上，设置菜单不走 SDL 弹窗，而是系统原生的左侧抽屉菜单（Android 用纯 framework
 `ListView`，iOS 用 `UINavigationController` + `UITableView`）：屏幕顶部 `MENU` 按钮（以及手柄
-Start/Back、键盘 F10）打开；`sub` 子菜单在抽屉里推入新页面，返回键/右滑逐级返回，叶子项点击后关闭
+Back / 长按 Start、键盘 F10）打开；`sub` 子菜单在抽屉里推入新页面，返回键/右滑逐级返回，叶子项点击后关闭
 抽屉并把整数 id 交给游戏循环回调（键位重绑定提示会随之重新弹出）。菜单里还有 `Touch Controls`
 （自动 / 开启 / 关闭，Auto 下用手柄会自动隐藏、触摸唤回）与 Android 专属的 `Edit Touch Layout`
 （虚拟按键布局编辑）；抽屉打开时触屏按键自动隐藏。文案跟随系统语言（中文系统显示中文，见
@@ -302,7 +304,7 @@ src/crash_report.c    SIGSEGV 时打印 guest 寄存器和符号化回溯
 src/game_menu.c       Alt/F10 设置菜单（弹出菜单 + 原菜单命令 + 解锁 + 键位重绑定）
 src/paths.c           存档/设置目录，以及不区分大小写的文件查找
 src/input_bridge.c    键盘/手柄/虚拟按键汇聚成 DAYTONA.INI 键位的合成 VK
-src/gamepad.c         SDL GameController → 动作（Start/Back/F10 开菜单）
+src/gamepad.c         SDL GameController → 动作（Start=Enter，长按 Start/Back 开菜单）
 src/touch_pad.c       虚拟按键动作位 + MENU（Android JNI / iOS 原生覆盖层）
 src/platform.c        Android/iOS 的 Documents 或外部目录定位、完整性检测与导入引导
 src/game_zip.c         ZIP 解压（zlib + CRC32 + 防路径穿越），iOS 导入使用

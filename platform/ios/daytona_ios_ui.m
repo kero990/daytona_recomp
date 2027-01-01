@@ -7,8 +7,8 @@
  *    the original game files into the app's Documents folder (visible in the
  *    Files app / Finder file sharing) and a "re-check" button.  The app bundle
  *    ships no game data (see src/platform.c).
- *  - DaytonaTouchPadView: the on-screen controls (left stick + GAS/BRK + V1-V4
- *    + MENU), matching TouchPad.java on Android.  Touches call
+ *  - DaytonaTouchPadView: the on-screen controls (left stick + GAS/BRK +
+ *    ENTER + V1-V4 + MENU), matching TouchPad.java on Android.  Touches call
  *    daytona_touch_set_bits() (src/touch_pad.c), so they feed the same
  *    DAYTONA.INI key map.  MENU opens the host menu.
  *
@@ -276,6 +276,34 @@ static BOOL copy_dir_recursive(NSString *src, NSString *dst, NSError **err)
     return [fm copyItemAtPath:src toPath:dst error:err];
 }
 
+/* Find `want` in dir without regard to case (Windows-style lookup). */
+static NSString *find_ci_in_dir(NSString *dir, NSString *want)
+{
+    NSString *direct = [dir stringByAppendingPathComponent:want];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:direct]) return direct;
+    NSArray *names = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil];
+    for (NSString *n in names) {
+        if ([n caseInsensitiveCompare:want] == NSOrderedSame)
+            return [dir stringByAppendingPathComponent:n];
+    }
+    return nil;
+}
+
+/* Rename the required boot files to their canonical upper-case spelling after
+ * a case-insensitive match, so everything downstream sees retail names. */
+static void canonicalize_boot_files(NSString *dir)
+{
+    if (dir == nil) return;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray *wanted = @[@"DAYTONA.EXE", @"RES_USA.DLL", @"COURSE0.BIN"];
+    for (NSString *want in wanted) {
+        NSString *direct = [dir stringByAppendingPathComponent:want];
+        if ([fm fileExistsAtPath:direct]) continue;
+        NSString *found = find_ci_in_dir(dir, want);
+        if (found != nil) [fm moveItemAtPath:found toPath:direct error:nil];
+    }
+}
+
 static BOOL install_staged_game(NSString *staging, NSString **errOut)
 {
     NSFileManager *fm = [NSFileManager defaultManager];
@@ -296,8 +324,12 @@ static BOOL install_staged_game(NSString *staging, NSString **errOut)
                 return NO;
             }
         }
+        /* Only the wrapper directory goes away. When the boot files sit
+         * directly in staging (picked folder / ZIP without a top folder),
+         * staged == staging and deleting it here lost the whole import. */
+        [fm removeItemAtPath:staging error:nil];
     }
-    [fm removeItemAtPath:staging error:nil];
+    canonicalize_boot_files(staged);
 
     NSString *dst = [docs stringByAppendingPathComponent:@"game"];
     NSString *old = [docs stringByAppendingPathComponent:@".game.old"];
@@ -568,14 +600,17 @@ typedef struct {
 } DYControl;
 
 static const DYControl k_controls[] = {
-    { "",     0,                              0.16f, 0.68f, 0.34f, 1, 0 }, /* stick */
-    { "GAS",  1 << DAYTONA_ACT_ACCEL,         0.86f, 0.72f, 0.24f, 0, 0 },
-    { "BRK",  1 << DAYTONA_ACT_BREAK,         0.68f, 0.83f, 0.17f, 0, 0 },
-    { "V1",   1 << DAYTONA_ACT_V1,            0.70f, 0.40f, 0.12f, 0, 0 },
-    { "V2",   1 << DAYTONA_ACT_V2,            0.81f, 0.40f, 0.12f, 0, 0 },
-    { "V3",   1 << DAYTONA_ACT_V3,            0.91f, 0.40f, 0.12f, 0, 0 },
-    { "V4",   1 << DAYTONA_ACT_V4,            0.91f, 0.56f, 0.12f, 0, 0 },
-    { "MENU", 0,                              0.50f, 0.07f, 0.10f, 0, 1 },
+    { "",      0,                             0.16f, 0.68f, 0.34f, 1, 0 }, /* stick */
+    { "GAS",   1 << DAYTONA_ACT_ACCEL,        0.86f, 0.72f, 0.24f, 0, 0 },
+    { "BRK",   1 << DAYTONA_ACT_BREAK,        0.68f, 0.83f, 0.17f, 0, 0 },
+    /* Top row: ENTER (VK_RETURN start/confirm) and V1-V4, clear of the
+     * right-hand pedals. Same fractions as TouchPad.java's default layout. */
+    { "ENTER", 1 << DAYTONA_ACT_ENTER,        0.36f, 0.10f, 0.13f, 0, 0 },
+    { "V1",    1 << DAYTONA_ACT_V1,           0.65f, 0.10f, 0.11f, 0, 0 },
+    { "V2",    1 << DAYTONA_ACT_V2,           0.74f, 0.10f, 0.11f, 0, 0 },
+    { "V3",    1 << DAYTONA_ACT_V3,           0.83f, 0.10f, 0.11f, 0, 0 },
+    { "V4",    1 << DAYTONA_ACT_V4,           0.92f, 0.10f, 0.11f, 0, 0 },
+    { "MENU",  0,                             0.50f, 0.07f, 0.10f, 0, 1 },
 };
 enum { DY_CONTROL_COUNT = sizeof k_controls / sizeof k_controls[0], DY_STICK = 0 };
 

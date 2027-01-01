@@ -20,10 +20,13 @@
 #include "win32hle.h"
 #include "input_bridge.h"
 
+/* key == NULL: fixed VK, never read from DAYTONA.INI (ENTER is not one of the
+ * game's ten [Input] bindings; its menus poll VK_RETURN directly). */
 static const struct { const char *key; int def_vk; } k_actions[DAYTONA_ACT_COUNT] = {
     { "LEFT",  0x25 }, { "RIGHT", 0x27 }, { "UP",   0x26 }, { "DOWN", 0x28 },
     { "ACCEL", 0x58 }, { "BREAK", 0x5A },
     { "V1",    0x74 }, { "V2",    0x75 }, { "V3",   0x76 }, { "V4",   0x77 },
+    { NULL,    0x0D }, /* ENTER */
 };
 
 #define MAX_POLLERS 4
@@ -48,9 +51,14 @@ void daytona_input_bridge_init(void) {
     if (!ini || !*ini) ini = "DAYTONA.INI";
     g_debug = getenv("DAYTONA_INPUT_BRIDGE_DEBUG") != NULL;
     for (int a = 0; a < DAYTONA_ACT_COUNT; a++) {
-        int vk = hle_ini_get_int(ini, "Input", k_actions[a].key, k_actions[a].def_vk);
+        int def = k_actions[a].def_vk;
+        int vk = k_actions[a].key
+            ? hle_ini_get_int(ini, "Input", k_actions[a].key, def)
+            : def;
         g_vk[a] = (vk > 0 && vk < 256) ? vk : 0;
-        if (g_debug) fprintf(stderr, "[input] %-5s -> VK 0x%02X\n", k_actions[a].key, g_vk[a]);
+        if (g_debug)
+            fprintf(stderr, "[input] %-5s -> VK 0x%02X\n",
+                    k_actions[a].key ? k_actions[a].key : "ENTER", g_vk[a]);
     }
     memset(g_src, 0, sizeof g_src);
     memset(g_vk_committed, 0, sizeof g_vk_committed);

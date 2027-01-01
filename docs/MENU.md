@@ -84,15 +84,16 @@ down, nothing else, Alt up opens the menu; anything pressed while Alt is held
 marks it as a chord and the menu stays shut. The game sees every Alt event, as
 before.
 
-F10 toggles the menu open and closed from any depth (the gamepad's Start/Back
-and the touch overlay's MENU button send the same `SC_F10 = 67` through
+F10 toggles the menu open and closed from any depth (the gamepad's Back, a
+long Start press, and the touch overlay's MENU button send the same
+`SC_F10 = 67` through
 `hle_screen_key_hook`, which is why the hook itself closes an open menu via
 `hle_screen_menu_close()` rather than only opening).
 
 ## Gamepad and touch
 
-The same popup/drawer opens from a controller (Start or Back, see
-`src/gamepad.c`), from the touch overlay's MENU button on iOS
+The same popup/drawer opens from a controller (Back, or Start held for 700 ms;
+a short Start is Enter, see `src/gamepad.c`), from the touch overlay's MENU button on iOS
 (`daytona_ios_ui.m` -> `src/touch_pad.c` -> F10) and from the matching top-centre
 MENU button on Android (`TouchPad.java` -> `nativeMenu()` -> F10).
 

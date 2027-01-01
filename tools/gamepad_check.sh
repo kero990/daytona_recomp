@@ -48,6 +48,7 @@ void *SDL_GameControllerGetJoystick(SDL_GameController *c);
 const char *SDL_GameControllerName(SDL_GameController *c);
 int SDL_GameControllerGetButton(SDL_GameController *c, SDL_GameControllerButton b);
 int16_t SDL_GameControllerGetAxis(SDL_GameController *c, SDL_GameControllerAxis a);
+uint32_t SDL_GetTicks(void);
 #endif
 C
 
@@ -105,6 +106,8 @@ static int menu_hook(int sc, int down) { g_menu_calls++; g_menu_sc = sc; g_menu_
 typedef struct {
     int present, attached, buttons[MAX_B], axes[MAX_A];
 } fake_pad_t;
+static uint32_t g_ticks;
+uint32_t SDL_GetTicks(void) { return g_ticks; }
 static fake_pad_t g_pad;
 static SDL_GameController g_handle;
 int SDL_InitSubSystem(uint32_t f) { (void)f; return 0; }
@@ -167,14 +170,41 @@ int main(void) {
     daytona_input_poll();
     CHECK(!DOWN(0x5A) && DOWN(0x58), "trigger dead zone");
 
-    /* Start opens the menu once per press */
+    /* Start is Enter (VK 0x0D): the game's start screen needs it and no
+     * [Input] binding covers it. A short tap must not open the menu. */
     g_menu_calls = 0;
     g_pad.buttons[SDL_CONTROLLER_BUTTON_START] = 1;
     daytona_input_poll();
-    CHECK(g_menu_calls == 2 && g_menu_sc == 67 && g_menu_down == 0, "Start = menu tap (F10 scancode 67)");
-    daytona_input_poll();
-    CHECK(g_menu_calls == 2, "menu does not repeat while held");
+    CHECK(DOWN(0x0D), "Start = ENTER");
+    CHECK(g_menu_calls == 0, "short Start does not open the menu");
     g_pad.buttons[SDL_CONTROLLER_BUTTON_START] = 0;
+    daytona_input_poll();
+    CHECK(!DOWN(0x0D), "Start released");
+
+    /* Back tap opens the menu once per press */
+    g_pad.buttons[SDL_CONTROLLER_BUTTON_BACK] = 1;
+    daytona_input_poll();
+    CHECK(g_menu_calls == 2 && g_menu_sc == 67 && g_menu_down == 0, "Back = menu tap (F10 scancode 67)");
+    daytona_input_poll();
+    CHECK(g_menu_calls == 2, "menu does not repeat while Back held");
+    g_pad.buttons[SDL_CONTROLLER_BUTTON_BACK] = 0;
+    daytona_input_poll();
+
+    /* Holding Start for 700 ms opens the menu once, Enter stays held */
+    g_menu_calls = 0;
+    g_ticks = 1000;
+    g_pad.buttons[SDL_CONTROLLER_BUTTON_START] = 1;
+    daytona_input_poll();
+    CHECK(DOWN(0x0D) && g_menu_calls == 0, "Start press = ENTER, menu waits");
+    g_ticks = 1701;
+    daytona_input_poll();
+    CHECK(g_menu_calls == 2 && g_menu_sc == 67 && g_menu_down == 0, "long Start = menu tap (F10 scancode 67)");
+    g_ticks = 1800;
+    daytona_input_poll();
+    CHECK(g_menu_calls == 2, "menu does not repeat while Start held");
+    g_pad.buttons[SDL_CONTROLLER_BUTTON_START] = 0;
+    daytona_input_poll();
+    CHECK(!DOWN(0x0D), "long Start released");
 
     /* hot-unplug releases actions */
     g_pad.attached = 0;

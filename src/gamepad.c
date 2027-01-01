@@ -41,8 +41,12 @@ enum {
     P_N
 };
 
+/* P_START is Enter (the game's start/confirm key, not one of the ten [Input]
+ * bindings). A long press of Start, or a tap of Back, opens the host menu. */
+#define START_MENU_MS 700u
+
 static const char *const k_action_names[DAYTONA_ACT_COUNT] = {
-    "LEFT", "RIGHT", "UP", "DOWN", "ACCEL", "BREAK", "V1", "V2", "V3", "V4"
+    "LEFT", "RIGHT", "UP", "DOWN", "ACCEL", "BREAK", "V1", "V2", "V3", "V4", "ENTER"
 };
 
 static const SDL_GameControllerButton k_btn[P_N] = {
@@ -76,6 +80,8 @@ static int g_trace;
 static int g_menu_was;
 static int g_pad_active;
 static uint16_t g_prev_actions;
+static int g_start_down, g_start_menu_fired;
+static uint32_t g_start_since;
 
 static void open_pads(void) {
     for (int i = 0; i < SDL_NumJoysticks(); i++) {
@@ -116,7 +122,7 @@ static void load_map(void) {
 static void pad_poll(void) {
     if ((g_polls++ % 60) == 0) open_pads();
     uint16_t actions = 0;
-    int menu = 0;
+    int back = 0, start = 0;
 
     for (int j = 0; j < MAX_PADS; j++) {
         SDL_GameController *c = g_pads[j];
@@ -136,8 +142,28 @@ static void pad_poll(void) {
 
         for (int b = 0; b < P_N; b++)
             if (held[b] && g_map[b] >= 0) actions |= (uint16_t)(1u << g_map[b]);
-        if (held[P_START] || held[P_BACK]) menu = 1;
+        if (held[P_START]) start = 1;
+        if (held[P_BACK]) back = 1;
     }
+    if (start)
+        actions |= (uint16_t)(1u << DAYTONA_ACT_ENTER);
+
+    uint32_t now = SDL_GetTicks();
+    int start_menu = 0;
+    if (start) {
+        if (!g_start_down) {
+            g_start_down = 1;
+            g_start_since = now;
+            g_start_menu_fired = 0;
+        } else if (!g_start_menu_fired && now - g_start_since >= START_MENU_MS) {
+            g_start_menu_fired = 1;
+            start_menu = 1;
+        }
+    } else {
+        g_start_down = 0;
+        g_start_menu_fired = 0;
+    }
+    int menu = back || start_menu;
 
     for (int a = 0; a < DAYTONA_ACT_COUNT; a++) {
         int down = (actions & (1u << a)) != 0;
@@ -156,7 +182,7 @@ static void pad_poll(void) {
         g_pad_active = active;
     }
 
-    /* Start/Back tap opens the same host menu as F10. */
+    /* Back tap, or Start held past START_MENU_MS, opens the same host menu as F10. */
     if (menu && !g_menu_was && hle_screen_key_hook) {
         hle_screen_key_hook(PAD_MENU_SCANCODE, 1);
         hle_screen_key_hook(PAD_MENU_SCANCODE, 0);

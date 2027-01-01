@@ -35,7 +35,7 @@ Android 与 iOS 的 app。移动端安装包里**不含任何游戏数据**：�
 ```
 DAYTONA.INI [Input] 的键位（overlay 优先）
         ▲
-        │ 动作位 DAYTONA_ACT_*（LEFT/RIGHT/UP/DOWN/ACCEL/BREAK/V1–V4）
+        │ 动作位 DAYTONA_ACT_*（LEFT/RIGHT/UP/DOWN/ACCEL/BREAK/V1–V4/ENTER）
    ┌────┴─────┬──────────────┐
  手柄(SDL)  虚拟按键       脚本/遥控
  src/gamepad.c  Android: TouchPad.java → JNI → touch_pad.c
@@ -54,7 +54,11 @@ DAYTONA.INI [Input] 的键位（overlay 优先）
 | A 或 RT | 加速 `ACCEL` |
 | B 或 LT | 刹车 `BREAK` |
 | X / Y / LB / RB | V1 / V2 / V3 / V4 |
-| Start 或 Back | 打开宿主设置菜单（等价 F10） |
+| Start | `ENTER`（`VK_RETURN`，开始界面按回车进入游戏） |
+| 长按 Start（≥0.7 秒）或 Back | 打开宿主设置菜单（等价 F10） |
+
+`ENTER` 不在游戏的十个 `[Input]` 键位里（游戏直接轮询 `VK_RETURN`），所以它在
+`src/input_bridge.c` 中作为固定动作存在、不读 `DAYTONA.INI`，键盘改键菜单也不会动它。
 
 **虚拟按键默认布局（两平台一致，横屏）**
 
@@ -63,15 +67,17 @@ DAYTONA.INI [Input] 的键位（overlay 优先）
 | 方向摇杆 | 左下 (0.16, 0.68)，尺寸 0.34 | 八方向，0.28 死区 |
 | GAS | 右下 (0.86, 0.72)，0.24 | `ACCEL` |
 | BRK | 下方 (0.68, 0.83)，0.17 | `BREAK` |
-| V1–V3 / V4 | 右上 (0.70/0.81/0.91, 0.40) 与 (0.91, 0.56) | `V1`–`V4` |
+| ENTER | 顶部中间偏左 (0.36, 0.10)，0.13 | `VK_RETURN`；开始界面/确认提示用（游戏主屏只认回车） |
+| V1–V4 | 顶部右侧一排 (0.65/0.74/0.83/0.92, 0.10)，各 0.11 | `V1`–`V4`，避开右侧油门/刹车 |
 | MENU | 顶部中间 (0.50, 0.07)，0.10 | 打开原生设置抽屉（等价 F10）；Android / iOS 通用 |
 
 - Android：`TouchPad.java`（移植自 re3-recomp MIT 实现）支持多点触控、顶部 `MENU` 按钮；
 - 触屏显示模式（两端一致）：设置菜单 **Touch Controls** = `Auto`（默认，无手柄时显示，
   一有手柄输入自动让开，之后触摸屏幕重新唤出）/ `On`（常显）/ `Off`（关闭）。
 - **布局编辑（Android）**：入口移到设置菜单 **Edit Touch Layout**，进入后拖动控件改位置、
-  `SMALLER`/`BIGGER` 调大小、`RESET` 还原、`DONE` 保存到 SharedPreferences；菜单按钮本身
-  不可编辑。iOS 仍为固定布局（无编辑器）。
+  `SMALLER`/`BIGGER` 调大小、`RESET` 还原、`DONE` 保存到 SharedPreferences（布局键升为
+  `layout_v2`，旧的右上角视角键布局不会被沿用）；菜单按钮本身不可编辑。`ENTER` 与其他按钮
+  一样可拖动/缩放。iOS 仍为固定布局（无编辑器）。
 - iOS：`platform/ios/daytona_ios_ui.m` 的 `DaytonaTouchPadView` 提供同一套默认布局与
   MENU 键；只在按到控件的点接管触摸，其余触摸落到 SDL 画面上（游戏内菜单仍可用）。已接
   多点触控、摇杆/按钮间滑动、Auto/On/Off 与手柄使用自动隐藏（Auto 下点一下屏幕唤回）。
@@ -117,8 +123,11 @@ adb logcat -s SDL daytona_recomp DEBUG
 - 导入先写入 `Android/data/com.daytona.recomp/files/game.import`，校验齐全后才替换 `game/`；
   旧的 `game/` 先改名 `game.old` 备份，失败自动回滚，非破坏式更新。导入失败对话框会显示原因
   并允许直接重试，不会直接退出游戏；只有点“退出”才结束进程。
+- 导入器与游戏一样按 Windows 规则忽略文件名大小写（`findCi`）：小写 `daytona.exe` /
+  `res_usa.dll` / `course0.bin` 也能通过校验，安装时重命名为标准大写名。文件直接位于所选
+  文件夹或 ZIP 根目录（没有外层目录）时也能正常安装（此前暂存目录会在搬移前被误删）。
 - 也可以提前 `adb push` 到该目录；`src/platform.c` 会连同 `game/<子目录>/` 一起查找。
-- 菜单：触屏顶部 `MENU` 按钮 / 手柄 Start/Back / 键盘 `F10` 打开的是 Android 原生左侧抽屉
+- 菜单：触屏顶部 `MENU` 按钮 / 手柄 Back 或长按 Start / 键盘 `F10` 打开的是 Android 原生左侧抽屉
   （`NativeMenu.java`，纯 framework 控件，无 androidx 依赖），子页在抽屉内推入，实体返回键逐级
   返回。菜单树由 `src/native_menu.c` 序列化为 JSON 交给 Java，点击结果只把整数 id 投进无锁队列，
   在游戏循环里调 `chosen(id)`。系统语言为中文时显示中文文案（`src/menu_i18n.c`），字体直接用
@@ -182,12 +191,13 @@ cmake --build build-ios --config Release -- \
 3. 导入方式（任选）：
    - 点页面上的 **“选择游戏文件夹”** 或 **“选择 ZIP 包”** 直接通过系统文档选择器导入：
      后台复制/解压（ZIP 走 `src/game_zip.c` 的 C 解压器，CRC32 校验）到暂存目录，校验齐全后
-     非破坏式替换到 `Documents/game/`，失败原地显示错误原因可立即重选；
+     非破坏式替换到 `Documents/game/`，失败原地显示错误原因可立即重选；必需文件同样大小写
+     不敏感匹配并重命名为大写，文件夹/ZIP 根目录直接放文件也可正常安装；
    - 手动拷贝：iPhone/iPad 用“文件”App → 我的 iPhone/iPad → **Daytona** 拷入；或 macOS 访达
      文件共享 / Windows iTunes 文件共享拖入，然后点“重新检查”。
 4. `Documents/`、`Documents/game/` 或 `Documents/<任意一层子目录>/` 都会被识别（大小写不敏感），
    要求 `DAYTONA.EXE`、`RES_USA.DLL`、`COURSE0.BIN` 存在；`DAYTONA.INI`、`DAYTONA.DAT` 自动生成，
-   不要求导入。顶部 `MENU` 按钮 / 手柄 Start/Back / 键盘 F10 打开原生抽屉；菜单打开时触屏按钮
+   不要求导入。顶部 `MENU` 按钮 / 手柄 Back 或长按 Start / 键盘 F10 打开原生抽屉；菜单打开时触屏按钮
    自动隐藏；菜单文案跟随系统语言（中文系统显示中文）。触屏模式（Auto/On/Off）与改键列表
    （**Choose Key from List**）与 Android 相同。
 5. 存档与设置在 `Documents/daytona_recomp/`（`src/paths.c` + overlay），启动日志在

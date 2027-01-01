@@ -1,11 +1,14 @@
 #ifndef DAYTONA_INPUT_BRIDGE_H
 #define DAYTONA_INPUT_BRIDGE_H
 
-/* The ten actions in DAYTONA.INI [Input]. Their order matches the key table. */
+/* The ten remappable actions in DAYTONA.INI [Input] (order matches the key
+ * table), plus ENTER: the fixed VK_RETURN the game reads directly for its
+ * start/confirm prompts even though it is not one of the ten bindings. */
 enum {
     DAYTONA_ACT_LEFT = 0, DAYTONA_ACT_RIGHT, DAYTONA_ACT_UP, DAYTONA_ACT_DOWN,
     DAYTONA_ACT_ACCEL, DAYTONA_ACT_BREAK,
     DAYTONA_ACT_V1, DAYTONA_ACT_V2, DAYTONA_ACT_V3, DAYTONA_ACT_V4,
+    DAYTONA_ACT_ENTER,
     DAYTONA_ACT_COUNT
 };
 
