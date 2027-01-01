@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.SystemClock;
@@ -22,9 +23,10 @@ import android.view.View;
 
 /**
  * On-screen touch controls over the game, for devices without a controller:
- * an eight-direction stick and buttons that hold the same actions a controller
- * would (src/touch_pad.c feeds DAYTONA_SRC_TOUCH, and the bridge turns them
- * into the virtual keys from DAYTONA.INI [Input]).
+ * a left/right D-pad (or the old eight-way stick, see STEERING below) and
+ * buttons that hold the same actions a controller would (src/touch_pad.c feeds
+ * DAYTONA_SRC_TOUCH, and the bridge turns them into the virtual keys from
+ * DAYTONA.INI [Input]).
  *
  * The MENU button at the top centre opens the native settings drawer (the
  * same F10 the gamepad sends). Layout editing moved into the drawer
@@ -33,7 +35,9 @@ import android.view.View;
  *
  * TOUCH setting (menu: Touch Controls): AUTO shows the controls while no
  * controller is active (a touch brings them back, a controller button hides
- * them), ON always, OFF never.
+ * them), ON always, OFF never. STEERING (menu: Touch Steering): D-PAD (default)
+ * draws the steer control as two left/right arrow buttons, since the game's
+ * keyboard input only has digital left/right; STICK keeps the eight-way knob.
  */
 public final class TouchPad extends View {
     /** Action bits, matching DAYTONA_ACT_* in src/input_bridge.h. */
@@ -45,7 +49,10 @@ public final class TouchPad extends View {
     public static final int MODE_AUTO = 0, MODE_ON = 1, MODE_OFF = 2;
     private static final String[] MODE_NAMES = { "auto", "on", "off" };
     public static final String PREF_MODE = "touch";
-    private static final String PREFS = "touch", PREFS_SETTINGS = "settings", PREF_LAYOUT = "layout_v2";
+    /** Steering shapes, matching DAYTONA_TOUCH_STEER_* in src/touch_pad.h. */
+    public static final int STEER_DPAD = 0, STEER_STICK = 1;
+    public static final String PREF_STEER = "touch_steer";
+    private static final String PREFS = "touch", PREFS_SETTINGS = "settings", PREF_LAYOUT = "layout_v3";
 
     /** How long a combo holds its first bits before it taps the others, and the tap's beat. */
     private static final long COMBO_DELAY_MS = 280, COMBO_TAP_MS = 110;
@@ -85,15 +92,20 @@ public final class TouchPad extends View {
     }
 
     /** Default landscape layout for Daytona: steering on the left, pedals on the
-     *  right, and the view buttons in a compact row along the top edge so they
-     *  stay clear of the pedals. ENTER drives the game's VK_RETURN prompts
-     *  (start screen) that no [Input] binding covers. */
+     *  right, the view buttons in a compact row along the top edge, ENTER at
+     *  bottom centre (a pad's Start position) and the gear shifter above the
+     *  pedals. The shift buttons drive UP/DOWN, the game's gear-change keys
+     *  (DAYTONA.INI [Input]), so manual-transmission cars can shift.
+     *  The "stick" control is the steer control: drawn as a left/right D-pad
+     *  unless Touch Steering is set to Joystick. */
     public static Control[] defaultControls() {
         return new Control[] {
             Control.stick(0.16f, 0.68f, 0.34f),
             Control.button("accel", "GAS", ACCEL, 0.86f, 0.72f, 0.24f),
             Control.button("break", "BRK", BREAK, 0.68f, 0.83f, 0.17f),
-            Control.button("enter", "ENTER", ENTER, 0.36f, 0.10f, 0.13f),
+            Control.button("enter", "ENTER", ENTER, 0.50f, 0.88f, 0.13f),
+            Control.button("shiftup", "SHIFT+", UP, 0.70f, 0.40f, 0.14f),
+            Control.button("shiftdn", "SHIFT-", DOWN, 0.70f, 0.59f, 0.14f),
             Control.button("v1", "V1", V1, 0.65f, 0.10f, 0.11f),
             Control.button("v2", "V2", V2, 0.74f, 0.10f, 0.11f),
             Control.button("v3", "V3", V3, 0.83f, 0.10f, 0.11f),
@@ -103,12 +115,14 @@ public final class TouchPad extends View {
 
     private final Control[] controls;
     private final SharedPreferences prefs;
-    private int mode;
+    private int mode, steerMode;
     /** Top-centre MENU button: opens the native settings drawer. Not editable. */
     private final Control menuBtn = Control.button("menu", "MENU", 0, 0.5f, 0.07f, 0.1f);
 
-    /** Which control each finger holds (pointer id -> control), and the stick's direction. */
+    /** Which control each finger holds (pointer id -> control) and where its
+     *  last event was (the steer control computes direction from that). */
     private final SparseArray<Control> fingers = new SparseArray<>();
+    private final SparseArray<float[]> lastPos = new SparseArray<>();
     private final SparseLongArray since = new SparseLongArray();
     private int stickBits;
     private float knobX, knobY;
@@ -131,6 +145,7 @@ public final class TouchPad extends View {
         this.controls = controls;
         this.prefs = c.getSharedPreferences(c.getPackageName() + "." + PREFS, Context.MODE_PRIVATE);
         this.mode = modeInt(c);
+        this.steerMode = steerInt(c);
         line.setStyle(Paint.Style.STROKE);
         text.setColor(Color.WHITE);
         text.setTextAlign(Paint.Align.CENTER);
@@ -172,6 +187,29 @@ public final class TouchPad extends View {
             shown = !controllerConnected(getContext());
         }
         updateVisibility();
+        invalidate();
+    }
+
+    /** The steering shape (0 = D-pad, 1 = eight-way stick), persisted in settings. */
+    public static int steerInt(Context c) {
+        int s = c.getSharedPreferences(c.getPackageName() + "." + PREFS_SETTINGS, Context.MODE_PRIVATE)
+                .getInt(PREF_STEER, STEER_DPAD);
+        return s == STEER_STICK ? STEER_STICK : STEER_DPAD;
+    }
+
+    /** Persist the steering shape; SDLActivity.setTouchSteer applies it live. */
+    public static void persistSteer(Context c, int steer) {
+        if (steer != STEER_DPAD && steer != STEER_STICK) steer = STEER_DPAD;
+        c.getSharedPreferences(c.getPackageName() + "." + PREFS_SETTINGS, Context.MODE_PRIVATE)
+                .edit().putInt(PREF_STEER, steer).apply();
+    }
+
+    /** Called on the UI thread when the settings menu changes Touch Steering. */
+    public void applySteer(int s) {
+        if (s != STEER_DPAD && s != STEER_STICK) s = STEER_DPAD;
+        if (steerMode == s) return;
+        steerMode = s;
+        releaseAll();
         invalidate();
     }
 
@@ -254,7 +292,8 @@ public final class TouchPad extends View {
         Control best = null;
         float bestD = Float.MAX_VALUE;
         for (Control c : controls) {
-            float r = c.radius(this) * (c.stick ? 1.4f : 1.15f);
+            float reach = c.stick ? (steerMode == STEER_DPAD ? 1.5f : 1.4f) : 1.15f;
+            float r = c.radius(this) * reach;
             float d = (float) Math.hypot(px - c.cx(this), py - c.cy(this));
             if (d <= r && d / r < bestD) { best = c; bestD = d / r; }
         }
@@ -284,8 +323,9 @@ public final class TouchPad extends View {
                 if (c == menuBtn) { nativeMenu(); return true; }
                 if (c == null) return e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN;
                 fingers.put(id, c);
+                lastPos.put(id, new float[] { e.getX(i), e.getY(i) });
                 since.put(id, SystemClock.uptimeMillis());
-                if (c.stick) steer(e.getX(i), e.getY(i), c);
+                updateSteer();
                 break;
             }
             case MotionEvent.ACTION_MOVE:
@@ -293,7 +333,11 @@ public final class TouchPad extends View {
                     int pid = e.getPointerId(p);
                     Control c = fingers.get(pid);
                     if (c == null) continue;
-                    if (c.stick) { steer(e.getX(p), e.getY(p), c); continue; }
+                    float[] pos = lastPos.get(pid);
+                    if (pos == null) lastPos.put(pid, pos = new float[2]);
+                    pos[0] = e.getX(p);
+                    pos[1] = e.getY(p);
+                    if (c.stick) continue;
                     // A finger may slide from one button to the next.
                     Control now = at(e.getX(p), e.getY(p), false);
                     if (now != null && now != c && !now.stick) {
@@ -301,42 +345,63 @@ public final class TouchPad extends View {
                         since.put(pid, SystemClock.uptimeMillis());
                     }
                 }
+                updateSteer();
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP: {
-                Control c = fingers.get(id);
                 fingers.remove(id);
+                lastPos.remove(id);
                 since.delete(id);
-                if (c != null && c.stick) stickBits = 0;
+                updateSteer();
                 break;
             }
             case MotionEvent.ACTION_CANCEL:
                 fingers.clear();
+                lastPos.clear();
                 since.clear();
-                stickBits = 0;
+                updateSteer();
                 break;
         }
         tick();
         return true;
     }
 
-    /** The stick: the finger's direction from its centre, as eight sectors of 45 degrees. */
-    private void steer(float px, float py, Control c) {
-        float r = c.radius(this), dx = (px - c.cx(this)) / r, dy = (py - c.cy(this)) / r;
-        float len = (float) Math.hypot(dx, dy);
-        float k = len > 1 ? 1 / len : 1;
-        knobX = dx * k;
-        knobY = dy * k;
-        int b = 0;
-        if (len > 0.28f) {
-            double a = Math.atan2(dy, dx);           // 0 right, +pi/2 down
-            double s = Math.PI / 8;
-            if (a > -3 * s && a < 3 * s) b |= RIGHT;
-            if (a > 5 * s || a < -5 * s) b |= LEFT;
-            if (a > s && a < 7 * s) b |= DOWN;
-            if (a < -s && a > -7 * s) b |= UP;
+    /** The steer control, recomputed from every finger on it. With Touch
+     *  Steering on D-Pad it is left/right only (two fingers may hold both);
+     *  with Joystick it is the old eight-way knob driven by the last such
+     *  finger, with the knob drawn at its clamped offset. */
+    private void updateSteer() {
+        int bits = 0;
+        boolean knob = false;
+        for (int k = 0; k < fingers.size(); k++) {
+            Control c = fingers.valueAt(k);
+            if (!c.stick) continue;
+            float[] p = lastPos.get(fingers.keyAt(k));
+            if (p == null) continue;
+            float r = c.radius(this);
+            float dx = (p[0] - c.cx(this)) / r, dy = (p[1] - c.cy(this)) / r;
+            if (steerMode == STEER_DPAD) {
+                // Same split as the two drawn buttons: gap of 0.05r at centre.
+                if (dx <= -0.05f) bits |= LEFT;
+                else if (dx >= 0.05f) bits |= RIGHT;
+                continue;
+            }
+            float len = (float) Math.hypot(dx, dy);
+            float kk = len > 1 ? 1 / len : 1;
+            knobX = dx * kk;
+            knobY = dy * kk;
+            knob = true;
+            if (len > 0.28f) {
+                double a = Math.atan2(dy, dx);       // 0 right, +pi/2 down
+                double s = Math.PI / 8;
+                if (a > -3 * s && a < 3 * s) bits |= RIGHT;
+                if (a > 5 * s || a < -5 * s) bits |= LEFT;
+                if (a > s && a < 7 * s) bits |= DOWN;
+                if (a < -s && a > -7 * s) bits |= UP;
+            }
         }
-        stickBits = b;
+        if (!knob) knobX = knobY = 0;
+        stickBits = bits;
     }
 
     /** What the fingers hold now; sent to the game when it changes. A combo keeps ticking. */
@@ -374,8 +439,10 @@ public final class TouchPad extends View {
 
     private void releaseAll() {
         fingers.clear();
+        lastPos.clear();
         since.clear();
         stickBits = 0;
+        knobX = knobY = 0;
         hold(0);
     }
 
@@ -455,6 +522,10 @@ public final class TouchPad extends View {
             float x = c.cx(this), y = c.cy(this), r = c.radius(this);
             boolean on = held(c);
             boolean sel = editing && c == picked;
+            if (c.stick && steerMode == STEER_DPAD) {
+                drawDpad(g, x, y, r, sel);
+                continue;
+            }
             fill.setColor(on ? 0x66FFFFFF : 0x40000000);
             g.drawCircle(x, y, r, fill);
             line.setColor(sel ? 0xFFE04040 : editing ? 0xCCFFFFFF : on ? 0xCCFFFFFF : 0x80FFFFFF);
@@ -475,6 +546,39 @@ public final class TouchPad extends View {
         }
         if (!editing) drawMenuButton(g);
         if (editing) drawEditor(g);
+    }
+
+    /** The D-pad shape of the steer control: two left/right arrow buttons in
+     *  the old stick's footprint. The game gets the same LEFT/RIGHT actions
+     *  the stick produced; no diagonal or vertical input is sent. */
+    private void drawDpad(Canvas g, float x, float y, float r, boolean sel) {
+        float hw = r * 1.2f, hh = r * 0.66f, gap = r * 0.05f, rad = hh * 0.55f;
+        RectF left = new RectF(x - hw, y - hh, x - gap, y + hh);
+        RectF right = new RectF(x + gap, y - hh, x + hw, y + hh);
+        boolean lOn = (stickBits & LEFT) != 0, rOn = (stickBits & RIGHT) != 0;
+        line.setColor(sel ? 0xFFE04040 : editing ? 0xCCFFFFFF : 0x80FFFFFF);
+        fill.setColor(lOn ? 0x66FFFFFF : 0x40000000);
+        g.drawRoundRect(left, rad, rad, fill);
+        g.drawRoundRect(left, rad, rad, line);
+        fill.setColor(rOn ? 0x66FFFFFF : 0x40000000);
+        g.drawRoundRect(right, rad, rad, fill);
+        g.drawRoundRect(right, rad, rad, line);
+        float t = r * 0.30f;
+        Path p = new Path();
+        float lx = left.centerX(), rx = right.centerX();
+        p.moveTo(lx - t * 0.8f, y);
+        p.lineTo(lx + t * 0.7f, y - t);
+        p.lineTo(lx + t * 0.7f, y + t);
+        p.close();
+        fill.setColor(lOn ? 0xFFFFFFFF : 0xCCFFFFFF);
+        g.drawPath(p, fill);
+        p.reset();
+        p.moveTo(rx + t * 0.8f, y);
+        p.lineTo(rx - t * 0.7f, y - t);
+        p.lineTo(rx - t * 0.7f, y + t);
+        p.close();
+        fill.setColor(rOn ? 0xFFFFFFFF : 0xCCFFFFFF);
+        g.drawPath(p, fill);
     }
 
     private void drawMenuButton(Canvas g) {

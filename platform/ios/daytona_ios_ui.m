@@ -7,8 +7,9 @@
  *    the original game files into the app's Documents folder (visible in the
  *    Files app / Finder file sharing) and a "re-check" button.  The app bundle
  *    ships no game data (see src/platform.c).
- *  - DaytonaTouchPadView: the on-screen controls (left stick + GAS/BRK +
- *    ENTER + V1-V4 + MENU), matching TouchPad.java on Android.  Touches call
+ *  - DaytonaTouchPadView: the on-screen controls (left/right D-pad or old
+ *    stick + GAS/BRK + SHIFT+/- + ENTER at bottom centre + V1-V4 + MENU),
+ *    matching TouchPad.java on Android.  Touches call
  *    daytona_touch_set_bits() (src/touch_pad.c), so they feed the same
  *    DAYTONA.INI key map.  MENU opens the host menu.
  *
@@ -600,12 +601,16 @@ typedef struct {
 } DYControl;
 
 static const DYControl k_controls[] = {
-    { "",      0,                             0.16f, 0.68f, 0.34f, 1, 0 }, /* stick */
+    { "",      0,                             0.16f, 0.68f, 0.34f, 1, 0 }, /* steer: D-pad or stick */
     { "GAS",   1 << DAYTONA_ACT_ACCEL,        0.86f, 0.72f, 0.24f, 0, 0 },
     { "BRK",   1 << DAYTONA_ACT_BREAK,        0.68f, 0.83f, 0.17f, 0, 0 },
-    /* Top row: ENTER (VK_RETURN start/confirm) and V1-V4, clear of the
-     * right-hand pedals. Same fractions as TouchPad.java's default layout. */
-    { "ENTER", 1 << DAYTONA_ACT_ENTER,        0.36f, 0.10f, 0.13f, 0, 0 },
+    /* Bottom centre: ENTER (VK_RETURN start/confirm), a pad's Start spot. */
+    { "ENTER", 1 << DAYTONA_ACT_ENTER,        0.50f, 0.88f, 0.13f, 0, 0 },
+    /* Right-middle shifter: UP/DOWN are the game's gear-change keys, so
+     * manual-transmission cars can shift. Same fractions as TouchPad.java. */
+    { "SHIFT+", 1 << DAYTONA_ACT_UP,          0.70f, 0.40f, 0.14f, 0, 0 },
+    { "SHIFT-", 1 << DAYTONA_ACT_DOWN,        0.70f, 0.59f, 0.14f, 0, 0 },
+    /* Top row: V1-V4 view buttons, clear of the pedals. */
     { "V1",    1 << DAYTONA_ACT_V1,           0.65f, 0.10f, 0.11f, 0, 0 },
     { "V2",    1 << DAYTONA_ACT_V2,           0.74f, 0.10f, 0.11f, 0, 0 },
     { "V3",    1 << DAYTONA_ACT_V3,           0.83f, 0.10f, 0.11f, 0, 0 },
@@ -642,14 +647,20 @@ static int dy_at_point(CGPoint p, CGSize sz)
 /* 0 = AUTO, 1 = ON, 2 = OFF (DAYTONA_TOUCH_* in src/touch_pad.h). */
 static int g_touch_mode = -1;
 static int touch_mode_ensure(void);
+/* 0 = D-Pad, 1 = Joystick (DAYTONA_TOUCH_STEER_* in src/touch_pad.h). */
+static int g_steer_mode = -1;
+static int touch_steer_ensure(void);
 
 @interface DaytonaTouchPadView : UIView
+- (void)applySteer:(int)mode;
+- (void)drawDpadAtX:(float)cx y:(float)cy r:(float)r width:(float)lw;
 @end
 
 @implementation DaytonaTouchPadView {
     NSMutableSet<UITouch *> *_active;
     UITouch *_stickTouch;
     int _sent;
+    int _steerMode;
     float _knobX, _knobY;
     int _mode;
     BOOL _autoHidden, _menuHidden;
@@ -661,6 +672,7 @@ static int touch_mode_ensure(void);
     self = [super initWithFrame:frame];
     if (self) {
         _mode = touch_mode_ensure();
+        _steerMode = touch_steer_ensure();
         _active = [[NSMutableSet alloc] init];
         _sent = 0;
         self.backgroundColor = [UIColor clearColor];
@@ -711,17 +723,26 @@ static int touch_mode_ensure(void);
         CGPoint p = [_stickTouch locationInView:self];
         float dx = (p.x - c->x * sz.width) / r;
         float dy = (p.y - c->y * sz.height) / r;
-        float len = sqrtf(dx * dx + dy * dy);
-        float k = len > 1.0f ? 1.0f / len : 1.0f;
-        _knobX = dx * k;
-        _knobY = dy * k;
-        if (len > 0.28f) {
-            float a = atan2f(dy, dx);          /* 0 right, +pi/2 down */
-            float s = 3.14159265358979323846f / 8.0f;
-            if (a > -3 * s && a < 3 * s) bits |= 1 << DAYTONA_ACT_RIGHT;
-            if (a > 5 * s || a < -5 * s) bits |= 1 << DAYTONA_ACT_LEFT;
-            if (a > s && a < 7 * s) bits |= 1 << DAYTONA_ACT_DOWN;
-            if (a < -s && a > -7 * s) bits |= 1 << DAYTONA_ACT_UP;
+        if (_steerMode == DAYTONA_TOUCH_STEER_DPAD) {
+            /* Left/right only: the game's keyboard input has no analog
+             * steering and the old stick's up/down are covered by SHIFT+/-.
+             * Same split as the two drawn buttons: a 0.05r gap at centre. */
+            _knobX = _knobY = 0.0f;
+            if (dx <= -0.05f) bits |= 1 << DAYTONA_ACT_LEFT;
+            else if (dx >= 0.05f) bits |= 1 << DAYTONA_ACT_RIGHT;
+        } else {
+            float len = sqrtf(dx * dx + dy * dy);
+            float k = len > 1.0f ? 1.0f / len : 1.0f;
+            _knobX = dx * k;
+            _knobY = dy * k;
+            if (len > 0.28f) {
+                float a = atan2f(dy, dx);          /* 0 right, +pi/2 down */
+                float s = 3.14159265358979323846f / 8.0f;
+                if (a > -3 * s && a < 3 * s) bits |= 1 << DAYTONA_ACT_RIGHT;
+                if (a > 5 * s || a < -5 * s) bits |= 1 << DAYTONA_ACT_LEFT;
+                if (a > s && a < 7 * s) bits |= 1 << DAYTONA_ACT_DOWN;
+                if (a < -s && a > -7 * s) bits |= 1 << DAYTONA_ACT_UP;
+            }
         }
     }
 
@@ -808,6 +829,17 @@ static int touch_mode_ensure(void);
     [self setNeedsDisplay];
 }
 
+- (void)applySteer:(int)mode
+{
+    if (mode < 0 || mode > 1)
+        mode = 0;
+    if (_steerMode == mode)
+        return;
+    _steerMode = mode;
+    [self releaseAll];
+    [self setNeedsDisplay];
+}
+
 - (void)setMenuHidden:(int)hidden
 {
     BOOL h = hidden != 0;
@@ -869,6 +901,37 @@ static int touch_mode_ensure(void);
     [self touchesEnded:touches withEvent:event];
 }
 
+/* Two left/right arrow buttons in the steer control's old footprint. */
+- (void)drawDpadAtX:(float)cx y:(float)cy r:(float)r width:(float)lw
+{
+    float hw = r * 1.2f, hh = r * 0.66f, gap = r * 0.05f, rad = hh * 0.55f;
+    BOOL on[2] = {
+        (_sent & (1 << DAYTONA_ACT_LEFT)) != 0,
+        (_sent & (1 << DAYTONA_ACT_RIGHT)) != 0,
+    };
+    CGRect rects[2] = {
+        CGRectMake(cx - hw, cy - hh, hw - gap, hh * 2.0f),
+        CGRectMake(cx + gap, cy - hh, hw - gap, hh * 2.0f),
+    };
+    for (int i = 0; i < 2; i++) {
+        UIBezierPath *b = [UIBezierPath bezierPathWithRoundedRect:rects[i] cornerRadius:rad];
+        [[UIColor colorWithWhite:1.0f alpha:on[i] ? 0.42f : 0.25f] setFill];
+        [[UIColor colorWithWhite:1.0f alpha:on[i] ? 0.95f : 0.55f] setStroke];
+        b.lineWidth = lw;
+        [b fill];
+        [b stroke];
+        float ax = CGRectGetMidX(rects[i]), t = r * 0.30f;
+        float dir = i == 0 ? -1.0f : 1.0f;
+        UIBezierPath *arrow = [UIBezierPath bezierPath];
+        [arrow moveToPoint:CGPointMake(ax + dir * t * 0.8f, cy)];
+        [arrow addLineToPoint:CGPointMake(ax - dir * t * 0.7f, cy - t)];
+        [arrow addLineToPoint:CGPointMake(ax - dir * t * 0.7f, cy + t)];
+        [arrow closePath];
+        [[UIColor colorWithWhite:1.0f alpha:on[i] ? 1.0f : 0.8f] setFill];
+        [arrow fill];
+    }
+}
+
 - (void)drawRect:(CGRect)rect
 {
     CGSize sz = self.bounds.size;
@@ -880,6 +943,11 @@ static int touch_mode_ensure(void);
         float cx = c->x * sz.width, cy = c->y * sz.height;
         float r = dy_radius(c, sz.height);
         BOOL on = [self heldControl:i] != NO;
+
+        if (c->stick && _steerMode == DAYTONA_TOUCH_STEER_DPAD) {
+            [self drawDpadAtX:cx y:cy r:r width:lw];
+            continue;
+        }
 
         [[UIColor colorWithWhite:1.0f alpha:on ? 0.42f : 0.25f] setFill];
         [[UIColor colorWithWhite:1.0f alpha:on ? 0.95f : 0.55f] setStroke];
@@ -945,6 +1013,36 @@ void daytona_ios_touch_set_mode(int mode)
     [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:@"daytona_touch_mode"];
     dispatch_async(dispatch_get_main_queue(), ^{
         [g_touch_pad applyMode:mode];
+    });
+}
+
+static int touch_steer_ensure(void)
+{
+    if (g_steer_mode < 0) {
+        NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+        if ([d objectForKey:@"daytona_touch_steer"] != nil)
+            g_steer_mode = (int)[d integerForKey:@"daytona_touch_steer"];
+        else
+            g_steer_mode = 0;
+        if (g_steer_mode < 0 || g_steer_mode > 1)
+            g_steer_mode = 0;
+    }
+    return g_steer_mode;
+}
+
+int daytona_ios_touch_steer(void)
+{
+    return touch_steer_ensure();
+}
+
+void daytona_ios_touch_set_steer(int steer)
+{
+    if (steer < 0 || steer > 1)
+        steer = 0;
+    g_steer_mode = steer;
+    [[NSUserDefaults standardUserDefaults] setInteger:steer forKey:@"daytona_touch_steer"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [g_touch_pad applySteer:steer];
     });
 }
 

@@ -205,7 +205,7 @@ size + sha256 决定。
 | 加速 | `X` |
 | 刹车 / 倒车 | `Z` |
 | 左 / 右 | `←` `→` |
-| 上 / 下 | `↑` `↓` |
+| 上 / 下 | `↑` `↓`（手动挡升挡 / 降挡） |
 | Start / 确认 | `Enter` |
 | 视角切换 | `F5`–`F8` |
 | 返回 | `Esc` |
@@ -216,7 +216,8 @@ size + sha256 决定。
 手柄与虚拟按键的动作也汇聚到这张键位表上（`src/input_bridge.c`）；手柄默认映射、虚拟按键
 布局与移动端导入步骤见 [`docs/BUILD-MOBILE.md`](docs/BUILD-MOBILE.md)。`Enter` 不在游戏的
 十个 `[Input]` 绑定里，由桥接层作为固定动作直接注入 `VK_RETURN`：虚拟按键有独立 `ENTER`
-键，手柄 Start 即 Enter（长按 Start 或 Back 才开宿主菜单）。
+键（屏幕底部中间），手柄 Start 即 Enter（长按 Start 或 Back 才开宿主菜单）。虚拟按键另有
+`SHIFT+` / `SHIFT-` 两个换挡键，映射到 `↑` / `↓`，手动挡车用它升/降挡。
 
 ## 设置菜单
 
@@ -245,7 +246,8 @@ Win32 菜单栏的那个窗口，这里把同一批功能换成一个弹出的�
 `ListView`，iOS 用 `UINavigationController` + `UITableView`）：屏幕顶部 `MENU` 按钮（以及手柄
 Back / 长按 Start、键盘 F10）打开；`sub` 子菜单在抽屉里推入新页面，返回键/右滑逐级返回，叶子项点击后关闭
 抽屉并把整数 id 交给游戏循环回调（键位重绑定提示会随之重新弹出）。菜单里还有 `Touch Controls`
-（自动 / 开启 / 关闭，Auto 下用手柄会自动隐藏、触摸唤回）与 Android 专属的 `Edit Touch Layout`
+（自动 / 开启 / 关闭，Auto 下用手柄会自动隐藏、触摸唤回）、`Touch Steering`（触屏转向控件：
+`D-Pad` 左右方向键为默认，或切回 `Joystick` 旧八方向摇杆）与 Android 专属的 `Edit Touch Layout`
 （虚拟按键布局编辑）；抽屉打开时触屏按键自动隐藏。文案跟随系统语言（中文系统显示中文，见
 `src/menu_i18n.c`），直接使用系统字体，不内置字库。
 

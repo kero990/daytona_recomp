@@ -50,7 +50,7 @@ DAYTONA.INI [Input] 的键位（overlay 优先）
 
 | 手柄 | 动作 |
 | --- | --- |
-| 左摇杆 / 十字键 | 转向与上下（`LEFT`/`RIGHT`/`UP`/`DOWN`） |
+| 左摇杆 / 十字键 | 转向（`LEFT`/`RIGHT`）与换挡（`UP` 升挡 / `DOWN` 降挡） |
 | A 或 RT | 加速 `ACCEL` |
 | B 或 LT | 刹车 `BREAK` |
 | X / Y / LB / RB | V1 / V2 / V3 / V4 |
@@ -64,23 +64,30 @@ DAYTONA.INI [Input] 的键位（overlay 优先）
 
 | 控件 | 位置（屏幕宽高比例） | 说明 |
 | --- | --- | --- |
-| 方向摇杆 | 左下 (0.16, 0.68)，尺寸 0.34 | 八方向，0.28 死区 |
+| 转向（方向键 / 摇杆） | 左下 (0.16, 0.68)，尺寸 0.34 | 默认左右方向键（`LEFT`/`RIGHT`）；`Touch Steering` 切到 `Joystick` 时为旧八方向摇杆（0.28 死区，也发 `UP`/`DOWN`） |
 | GAS | 右下 (0.86, 0.72)，0.24 | `ACCEL` |
 | BRK | 下方 (0.68, 0.83)，0.17 | `BREAK` |
-| ENTER | 顶部中间偏左 (0.36, 0.10)，0.13 | `VK_RETURN`；开始界面/确认提示用（游戏主屏只认回车） |
+| SHIFT+ / SHIFT- | 右侧中部 (0.70, 0.40) / (0.70, 0.59)，各 0.14 | `UP` / `DOWN`：游戏的手动挡升挡 / 降挡键，跟随 `↑`/`↓` 的重绑定 |
+| ENTER | 底部中间 (0.50, 0.88)，0.13 | `VK_RETURN`；开始界面/确认提示用（游戏主屏只认回车），传统手柄 Start 位 |
 | V1–V4 | 顶部右侧一排 (0.65/0.74/0.83/0.92, 0.10)，各 0.11 | `V1`–`V4`，避开右侧油门/刹车 |
 | MENU | 顶部中间 (0.50, 0.07)，0.10 | 打开原生设置抽屉（等价 F10）；Android / iOS 通用 |
 
 - Android：`TouchPad.java`（移植自 re3-recomp MIT 实现）支持多点触控、顶部 `MENU` 按钮；
 - 触屏显示模式（两端一致）：设置菜单 **Touch Controls** = `Auto`（默认，无手柄时显示，
   一有手柄输入自动让开，之后触摸屏幕重新唤出）/ `On`（常显）/ `Off`（关闭）。
+- 转向控件形状（两端一致）：设置菜单 **Touch Steering** = `D-Pad`（默认，两枚左右箭头键）/
+  `Joystick`（旧八方向摇杆）。游戏键盘路径只有数字式左右（`GetAsyncKeyState` 轮询
+  `LEFT`/`RIGHT`），模拟转向只存在于原版接 DirectInput 方向盘/手柄时，而本工程的
+  win32hle 不模拟手柄设备，所以触屏两种形状发出的都是数字 `LEFT`/`RIGHT`，摇杆并无线性力度。
 - **布局编辑（Android）**：入口移到设置菜单 **Edit Touch Layout**，进入后拖动控件改位置、
   `SMALLER`/`BIGGER` 调大小、`RESET` 还原、`DONE` 保存到 SharedPreferences（布局键升为
-  `layout_v2`，旧的右上角视角键布局不会被沿用）；菜单按钮本身不可编辑。`ENTER` 与其他按钮
-  一样可拖动/缩放。iOS 仍为固定布局（无编辑器）。
+  `layout_v3`，旧布局的 ENTER 位置与缺少换挡键的问题不会被沿用）；菜单按钮本身不可编辑。
+  转向控件在编辑时仍按一个控件拖动/缩放（id 仍为 `stick`），形状由 Touch Steering 决定。
+  `ENTER`、`SHIFT+`、`SHIFT-` 与其他按钮一样可拖动/缩放。iOS 仍为固定布局（无编辑器）。
 - iOS：`platform/ios/daytona_ios_ui.m` 的 `DaytonaTouchPadView` 提供同一套默认布局与
   MENU 键；只在按到控件的点接管触摸，其余触摸落到 SDL 画面上（游戏内菜单仍可用）。已接
-  多点触控、摇杆/按钮间滑动、Auto/On/Off 与手柄使用自动隐藏（Auto 下点一下屏幕唤回）。
+  多点触控、摇杆/按钮间滑动、Auto/On/Off、D-Pad/Joystick 与手柄使用自动隐藏（Auto 下点一下
+  屏幕唤回）。
 - 原生抽屉菜单打开时，两端都会自动隐藏触屏控件并释放正在按住的油门/刹车。
 
 ## Android 构建
@@ -131,7 +138,8 @@ adb logcat -s SDL daytona_recomp DEBUG
   （`NativeMenu.java`，纯 framework 控件，无 androidx 依赖），子页在抽屉内推入，实体返回键逐级
   返回。菜单树由 `src/native_menu.c` 序列化为 JSON 交给 Java，点击结果只把整数 id 投进无锁队列，
   在游戏循环里调 `chosen(id)`。系统语言为中文时显示中文文案（`src/menu_i18n.c`），字体直接用
-  系统默认字体。菜单内 `Touch Controls` 切换 Auto/On/Off，`Edit Touch Layout` 进入触屏布局编辑；
+  系统默认字体。菜单内 `Touch Controls` 切换 Auto/On/Off，`Touch Steering` 切换 D-Pad/摇杆，
+  `Edit Touch Layout` 进入触屏布局编辑；
   键位修改除按外接键盘外，还可在改键提示页点 **Choose Key from List** 从屏幕列表选键。
 - 存档与设置写到 `Android/data/com.daytona.recomp/files/daytona_recomp/`。
 - CD 音乐可选：把 WAV 音轨放到游戏目录的 `cdda/`。
@@ -222,8 +230,8 @@ cmake --build build-ios --config Release -- \
   侧载验证（首次导入流程、触摸坐标、横屏、UIScene 生命周期）。
 - Android 壳与虚拟按键自移植后尚未在真机复测；`build_android.sh` 的 NDK/Gradle 路径由 CI
   构建验证，真机仍需复测 SAF 导入与触控。
-- iOS 虚拟按键为固定布局（无布局编辑器；支持 Auto/On/Off，Auto 下首次手柄输入后隐藏、
-  点屏幕唤回）；Android 的布局编辑器在设置菜单 `Edit Touch Layout` 中。
+- iOS 虚拟按键为固定布局（无布局编辑器；支持 Auto/On/Off 与 D-Pad/Joystick，Auto 下首次手柄
+  输入后隐藏、点屏幕唤回）；Android 的布局编辑器在设置菜单 `Edit Touch Layout` 中。
 - 触屏改键：改键提示页的 `Choose Key from List` 提供常用键（方向/回车/空格/字母/数字/
   F1–F12 等），外接键盘仍可按任意键捕获、Esc 取消。
 - 移动端软键盘/文本输入未接（游戏内改名等场景不受影响）；手柄热插拔每 60 帧轮询一次。

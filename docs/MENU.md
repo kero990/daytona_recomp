@@ -97,7 +97,8 @@ a short Start is Enter, see `src/gamepad.c`), from the touch overlay's MENU butt
 (`daytona_ios_ui.m` -> `src/touch_pad.c` -> F10) and from the matching top-centre
 MENU button on Android (`TouchPad.java` -> `nativeMenu()` -> F10).
 
-On mobile the menu adds `Touch Controls` (Auto / On / Off), Android's
+On mobile the menu adds `Touch Controls` (Auto / On / Off), `Touch Steering`
+(D-Pad / Joystick; D-Pad is the default left/right shape), Android's
 `Edit Touch Layout` row (the old top-centre gear opened this), and a
 `Choose Key from List` sub-page next to the rebind prompt so Key Bindings can
 be changed without a hardware keyboard (ids `ID_VK_BASE + VK`). Layouts and the

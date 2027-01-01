@@ -49,6 +49,7 @@ static const char *value_zh(const char *val, size_t vlen)
         { "PC Handle", "方向盘（PC Handle）" },
         { "Fit to desktop", "适应桌面" },
         { "Auto", "自动" }, { "On", "开启" }, { "Off", "关闭" },
+        { "D-Pad", "方向键" }, { "Joystick", "摇杆" },
         /* Key names used as values of Key Bindings rows. */
         { "Left Arrow", "左方向键" }, { "Right Arrow", "右方向键" },
         { "Up Arrow", "上方向键" }, { "Down Arrow", "下方向键" },
@@ -112,6 +113,7 @@ int daytona_menu_label_zh(const char *label, char *out, size_t n)
         { "Window Size", "窗口尺寸" },
         { "Control Device", "控制设备" },
         { "Touch Controls", "触屏按键" },
+        { "Touch Steering", "触屏转向" },
         { "Bars", "黑边样式" },
     };
 

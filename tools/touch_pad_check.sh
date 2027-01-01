@@ -21,13 +21,18 @@ j_names = re.findall(r'\b(LEFT|RIGHT|UP|DOWN|ACCEL|BREAK|V1|V2|V3|V4|ENTER)\s*=\
 assert [n for n, _ in j_names] == c_names, (j_names, c_names)
 assert [int(b) for _, b in j_names] == list(range(len(c_names))), j_names
 
-# Default layout: the four view buttons sit along the top edge, and a
-# dedicated ENTER button is present for the game's VK_RETURN prompts.
+# Default layout: the four view buttons sit along the top edge, ENTER sits at
+# bottom centre (a pad's Start spot), and the gear-shift buttons drive UP/DOWN
+# (the game's gear-change keys) so manual-transmission cars can shift.
 layout = re.search(r'defaultControls\(\)\s*\{.*?return new Control\[\]\s*\{(.*?)\};', j, re.S).group(1)
 for name in ('v1', 'v2', 'v3', 'v4'):
     m = re.search(r'Control\.button\("%s",\s*"[^"]*",\s*V\d,\s*([0-9.]+)f,\s*([0-9.]+)f,\s*([0-9.]+)f\)' % name, layout)
     assert m and float(m.group(2)) <= 0.2, (name, m.group(0) if m else None)
-assert re.search(r'Control\.button\("enter",\s*"ENTER",\s*ENTER,', layout), layout
+m = re.search(r'Control\.button\("enter",\s*"ENTER",\s*ENTER,\s*([0-9.]+)f,\s*([0-9.]+)f,\s*([0-9.]+)f\)', layout)
+assert m and float(m.group(2)) >= 0.8, m.group(0) if m else None
+for bit in ('UP', 'DOWN'):
+    assert re.search(r'Control\.button\("shift\w+",\s*"[^"]*",\s*%s,\s*[0-9.]+f,\s*[0-9.]+f,\s*[0-9.]+f\)' % bit, layout), bit
+assert 'STEER_DPAD = 0, STEER_STICK = 1' in j, "steering mode constants"
 print("touch_pad bits check: OK")
 PY
 
@@ -125,6 +130,14 @@ int main(void) {
     daytona_input_poll();
     CHECK(!DOWN(0x0D), "ENTER released");
 
+    /* SHIFT+/- buttons drive UP/DOWN, the game's gear-change keys. */
+    daytona_touch_set_bits((1 << DAYTONA_ACT_UP) | (1 << DAYTONA_ACT_DOWN));
+    daytona_input_poll();
+    CHECK(DOWN(0x26) && DOWN(0x28), "SHIFT+/- = UP/DOWN");
+    daytona_touch_set_bits(0);
+    daytona_input_poll();
+    CHECK(!DOWN(0x26) && !DOWN(0x28), "shift keys released");
+
     /* MENU button queues an F10 tap delivered by the poller. */
     g_menu_down = g_menu_up = 0;
     daytona_touch_request_menu();
@@ -142,6 +155,14 @@ int main(void) {
     CHECK(daytona_touch_get_mode() == DAYTONA_TOUCH_AUTO, "invalid mode clamps to auto");
     daytona_touch_controller_used();
     daytona_touch_open_editor();
+
+    /* Touch Steering shape API (desktop stub): D-Pad default, Joystick kept. */
+    CHECK(daytona_touch_steer_query() == DAYTONA_TOUCH_STEER_DPAD, "steer query defaults to D-Pad");
+    CHECK(daytona_touch_get_steer() == DAYTONA_TOUCH_STEER_DPAD, "default cached steer is D-Pad");
+    daytona_touch_set_steer(DAYTONA_TOUCH_STEER_STICK);
+    CHECK(daytona_touch_get_steer() == DAYTONA_TOUCH_STEER_STICK, "joystick steering remembered");
+    daytona_touch_set_steer(99);
+    CHECK(daytona_touch_get_steer() == DAYTONA_TOUCH_STEER_DPAD, "invalid steer clamps to D-Pad");
 
     puts("touch_pad check: OK");
     return 0;

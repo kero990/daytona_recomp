@@ -7,8 +7,9 @@
  * injects the virtual keys from DAYTONA.INI [Input].
  *
  * Also owns the menu-facing controls: the platform visibility mode
- * (Auto/On/Off), the "open layout editor" action and the controller-used
- * notification that lets AUTO hide the overlay while a gamepad is in use.
+ * (Auto/On/Off), the steering shape (D-Pad/Joystick), the "open layout
+ * editor" action and the controller-used notification that lets AUTO hide
+ * the overlay while a gamepad is in use.
  */
 #include <stdint.h>
 #include "win32hle.h"
@@ -24,6 +25,8 @@
 /* Implemented in platform/ios/daytona_ios_ui.m. */
 int  daytona_ios_touch_mode(void);
 void daytona_ios_touch_set_mode(int mode);
+int  daytona_ios_touch_steer(void);
+void daytona_ios_touch_set_steer(int steer);
 void daytona_ios_touch_controller_used(void);
 #endif
 
@@ -33,6 +36,7 @@ void daytona_ios_touch_controller_used(void);
 static int g_bits;
 static volatile int g_menu_request;
 static int g_touch_mode = DAYTONA_TOUCH_AUTO;
+static int g_touch_steer = DAYTONA_TOUCH_STEER_DPAD;
 
 #if defined(__ANDROID__)
 /* SDLActivity static helpers (platform/android/.../SDLActivity.java). */
@@ -155,6 +159,32 @@ void daytona_touch_controller_used(void) {
     tp_activity_void("touchControllerUsed");
 #elif defined(DAYTONA_IOS)
     daytona_ios_touch_controller_used();
+#endif
+}
+
+int daytona_touch_steer_query(void) {
+    int s = DAYTONA_TOUCH_STEER_DPAD;
+#if defined(__ANDROID__)
+    s = tp_activity_get_int("getTouchSteer");
+#elif defined(DAYTONA_IOS)
+    s = daytona_ios_touch_steer();
+#endif
+    if (s < DAYTONA_TOUCH_STEER_DPAD || s > DAYTONA_TOUCH_STEER_STICK)
+        s = DAYTONA_TOUCH_STEER_DPAD;
+    g_touch_steer = s;
+    return s;
+}
+
+int daytona_touch_get_steer(void) { return g_touch_steer; }
+
+void daytona_touch_set_steer(int steer) {
+    if (steer < DAYTONA_TOUCH_STEER_DPAD || steer > DAYTONA_TOUCH_STEER_STICK)
+        steer = DAYTONA_TOUCH_STEER_DPAD;
+    g_touch_steer = steer;
+#if defined(__ANDROID__)
+    tp_activity_int("setTouchSteer", steer);
+#elif defined(DAYTONA_IOS)
+    daytona_ios_touch_set_steer(steer);
 #endif
 }
 

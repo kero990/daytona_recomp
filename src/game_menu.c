@@ -63,6 +63,7 @@ enum {
     ID_UNLOCK = 1500, ID_RESTART, ID_EXIT,
     ID_KEY_0 = 1600, ID_KEY_RESET = 1611, ID_KEY_PROMPT,
     ID_TOUCH_AUTO = 1700, ID_TOUCH_ON, ID_TOUCH_OFF, ID_TOUCH_LAYOUT = 1710,
+    ID_TOUCH_STEER_DPAD = 1720, ID_TOUCH_STEER_STICK,
     /* Touch key picker rows: id = ID_VK_BASE + Windows VK code (0..255). */
     ID_VK_BASE = 2000,
 };
@@ -80,7 +81,7 @@ static const char *const k_dev_names[3] = { "Keyboard", "PC Pad", "PC Handle" };
 
 static int g_fs = 1, g_bars, g_scale, g_clip, g_bg, g_sprite, g_motion;
 static int g_bgdisp = 1, g_seethru, g_vol = 8, g_music = 8, g_device, g_unlock;
-static int g_winsize = 1, g_touch_mode = DAYTONA_TOUCH_AUTO;
+static int g_winsize = 1, g_touch_mode = DAYTONA_TOUCH_AUTO, g_touch_steer = DAYTONA_TOUCH_STEER_DPAD;
 
 /* ---- settings this host owns ------------------------------------------- */
 
@@ -273,18 +274,19 @@ static hle_menu_item_t sub_vol[11], sub_music[11];
 static hle_menu_item_t sub_keys[11], prompt_rows[2];
 static hle_menu_item_t rows[MAX_ROWS];
 #if defined(__ANDROID__) || defined(DAYTONA_IOS)
-static hle_menu_item_t sub_touch[3];
+static hle_menu_item_t sub_touch[3], sub_steer[2];
 #define MAX_PICK_ROWS 64
 static hle_menu_item_t pick_rows[MAX_PICK_ROWS];
 static int pick_count;
 static char pick_label_letters[26][2], pick_label_digits[10][2], pick_label_fkeys[12][4];
 static const char *const k_touch_names[3] = { "Auto", "On", "Off" };
+static const char *const k_steer_names[2] = { "D-Pad", "Joystick" };
 #endif
 
 static char label_scale[64], label_clip[40], label_bg[40], label_sprite[40];
 static char label_motion[40], label_vol[40], label_music[40], label_winsize[64], label_dev[64];
 #if defined(__ANDROID__) || defined(DAYTONA_IOS)
-static char label_touch[64];
+static char label_touch[64], label_steer[64];
 #endif
 static char label_vol_item[11][16], label_music_item[11][16];
 
@@ -454,6 +456,8 @@ static int build(void)
         snprintf(label_dev, sizeof label_dev, "Control Device");
 #if defined(__ANDROID__) || defined(DAYTONA_IOS)
     snprintf(label_touch, sizeof label_touch, "Touch Controls: %s", k_touch_names[g_touch_mode]);
+    snprintf(label_steer, sizeof label_steer, "Touch Steering: %s",
+             k_steer_names[g_touch_steer == DAYTONA_TOUCH_STEER_STICK ? 1 : 0]);
 #endif
 
     for (int i = 0; i < N_SCALES; i++)
@@ -482,6 +486,9 @@ static int build(void)
 #if defined(__ANDROID__) || defined(DAYTONA_IOS)
     for (int i = 0; i < 3; i++)
         sub_touch[i] = row(k_touch_names[i], NULL, ID_TOUCH_AUTO + i, i == g_touch_mode);
+    for (int i = 0; i < 2; i++)
+        sub_steer[i] = row(k_steer_names[i], NULL, ID_TOUCH_STEER_DPAD + i,
+                           i == (g_touch_steer == DAYTONA_TOUCH_STEER_STICK ? 1 : 0));
 #endif
 
     int n = 0;
@@ -505,6 +512,7 @@ static int build(void)
     rows[n++] = group(label_dev, sub_dev, 3);
 #if defined(__ANDROID__) || defined(DAYTONA_IOS)
     rows[n++] = group(label_touch, sub_touch, 3);
+    rows[n++] = group(label_steer, sub_steer, 2);
 #if defined(__ANDROID__)
     rows[n++] = row("Edit Touch Layout", NULL, ID_TOUCH_LAYOUT, 0);
 #endif
@@ -609,6 +617,9 @@ static void chosen(int id)
     } else if (id >= ID_TOUCH_AUTO && id <= ID_TOUCH_OFF) {
         g_touch_mode = id - ID_TOUCH_AUTO;
         daytona_touch_set_mode(g_touch_mode);
+    } else if (id == ID_TOUCH_STEER_DPAD || id == ID_TOUCH_STEER_STICK) {
+        g_touch_steer = id == ID_TOUCH_STEER_STICK ? DAYTONA_TOUCH_STEER_STICK : DAYTONA_TOUCH_STEER_DPAD;
+        daytona_touch_set_steer(g_touch_steer);
     } else if (id == ID_TOUCH_LAYOUT) {
         daytona_touch_open_editor();
     } else if (id >= ID_KEY_0 && id < ID_KEY_0 + 10) {
@@ -821,6 +832,10 @@ void daytona_menu_install(void)
     if (g_touch_mode < DAYTONA_TOUCH_AUTO || g_touch_mode > DAYTONA_TOUCH_OFF)
         g_touch_mode = DAYTONA_TOUCH_AUTO;
     daytona_touch_set_mode(g_touch_mode);
+    g_touch_steer = daytona_touch_steer_query();
+    if (g_touch_steer < DAYTONA_TOUCH_STEER_DPAD || g_touch_steer > DAYTONA_TOUCH_STEER_STICK)
+        g_touch_steer = DAYTONA_TOUCH_STEER_DPAD;
+    daytona_touch_set_steer(g_touch_steer);
     daytona_native_menu_install();
 #endif
 }

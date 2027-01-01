@@ -1887,6 +1887,21 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         });
     }
 
+    /** Touch Steering: 0 = left/right D-pad (default), 1 = eight-way stick. */
+    public static int getTouchSteer() {
+        return mSingleton != null ? com.daytona.recomp.TouchPad.steerInt(mSingleton) : 0;
+    }
+
+    /** Called from native code when the Touch Steering menu item changes. */
+    public static void setTouchSteer(final int steer) {
+        final Activity a = mSingleton;
+        if (a != null) com.daytona.recomp.TouchPad.persistSteer(a, steer);
+        final com.daytona.recomp.TouchPad tp = mTouchPad;
+        if (tp != null) tp.post(new Runnable() {
+            @Override public void run() { tp.applySteer(steer); }
+        });
+    }
+
     public static void touchControllerUsed() {
         final com.daytona.recomp.TouchPad tp = mTouchPad;
         if (tp != null) tp.post(new Runnable() {
