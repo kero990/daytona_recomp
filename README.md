@@ -118,7 +118,9 @@ docker run --rm -v "$PWD":/work -v /path/to/pcrecomp:/pcrecomp debian:10 \
 
 `.github/workflows/ci.yml` 在 GitHub Actions 上构建四个平台：Linux x64 / arm64（Debian 10
 容器，glibc 2.28；arm64 用原生 `ubuntu-24.04-arm` runner）、Android arm64、iOS arm64
-（不签名）。push `main` 只构建不发布；手动推 `v*` tag 才发 GitHub Release，且成熟前一律标
+（不签名）。Android 产物是用仓库共享 key 签名的 release 包 `Daytona-android-arm64.apk`
+（签名配置见 `platform/android/keystore.properties`，旧 debug 测试包需先卸载一次）。push
+`main` 只构建不发布；手动推 `v*` tag 才发 GitHub Release，且成熟前一律标
 pre-release（设仓库变量 `DAYTONA_STABLE_RELEASE=true` 才发正式版）。
 
 临时试一个平台用 **Test build** workflow（`.github/workflows/dev-build.yml`，手动触发）：

@@ -16,6 +16,19 @@
 // into the app's external files directory (see docs/BUILD-MOBILE.md).
 apply plugin: 'com.android.application'
 
+// Shared release signing key, checked into platform/android/:
+// keystore.properties points at daytona-release.keystore. Keeping it in the
+// repository (not in CI secrets) means CI and local builds all sign with the
+// same certificate, so release/test APKs install over each other. See the
+// comment in keystore.properties - this is a public build key, not a Play key.
+def daytonaKeystoreProps = new Properties()
+def daytonaKeystoreFile = rootProject.file("keystore.properties")
+def daytonaHasReleaseKey = false
+if (daytonaKeystoreFile.exists()) {
+    daytonaKeystoreFile.withInputStream { stream -> daytonaKeystoreProps.load(stream) }
+    daytonaHasReleaseKey = rootProject.file(daytonaKeystoreProps['storeFile']).exists()
+}
+
 android {
     namespace "org.libsdl.app"
     compileSdk 34
@@ -39,10 +52,27 @@ android {
             abiFilters 'arm64-v8a'
         }
     }
+    signingConfigs {
+        release {
+            if (daytonaHasReleaseKey) {
+                storeFile rootProject.file(daytonaKeystoreProps['storeFile'])
+                storePassword daytonaKeystoreProps['storePassword']
+                keyAlias daytonaKeystoreProps['keyAlias']
+                keyPassword daytonaKeystoreProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // Same signature for every build; fall back to the debug key if
+            // keystore.properties / the keystore has been removed.
+            if (daytonaHasReleaseKey) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
         }
     }
     sourceSets {

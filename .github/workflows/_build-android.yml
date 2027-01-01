@@ -1,4 +1,6 @@
-# Shared Android build (reusable workflow): libmain.so + debug APK, arm64-v8a.
+# Shared Android build (reusable workflow): libmain.so + release-signed APK,
+# arm64-v8a. Signed with the shared key in platform/android/keystore.properties
+# so every build (CI release, Test build, local) has the same signature.
 name: Build (Android arm64-v8a)
 
 on:
@@ -73,21 +75,29 @@ jobs:
           bash tools/build_sdl_android.sh --ndk "$ANDROID_NDK_HOME" \
             --prefix "$PWD/build/android-deps/prefix" -j"$(nproc)"
 
-      - name: Build libmain.so + APK
+      - name: Build libmain.so + APK (release, shared signing key)
         run: |
           bash tools/build_android.sh --ndk "$ANDROID_NDK_HOME" \
-            --sdl-dir "$PWD/build/android-deps/prefix" -j"$(nproc)"
+            --sdl-dir "$PWD/build/android-deps/prefix" --release -j"$(nproc)"
 
-      - name: Collect APK
+      - name: Collect and verify APK
         run: |
           mkdir -p dist
-          cp platform/android/app/build/outputs/apk/debug/app-debug.apk \
-            dist/Daytona-android-arm64-debug.apk
-          ls -lh dist/Daytona-android-arm64-debug.apk
+          cp platform/android/app/build/outputs/apk/release/app-release.apk \
+            dist/Daytona-android-arm64.apk
+          ls -lh dist/Daytona-android-arm64.apk
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          apksigner=$(find "$sdk" -path '*build-tools*' -name apksigner | sort | tail -n1)
+          if [ -z "$apksigner" ]; then
+            echo "::error::apksigner not found under $sdk"
+            exit 1
+          fi
+          "$apksigner" verify --verbose --print-certs dist/Daytona-android-arm64.apk \
+            | grep -E 'Verified using|Signer #1 certificate (DN|SHA-256)'
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: daytona-android
-          path: dist/Daytona-android-arm64-debug.apk
+          path: dist/Daytona-android-arm64.apk
           if-no-files-found: error

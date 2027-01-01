@@ -105,13 +105,31 @@ bash tools/build_android.sh --ndk "$ANDROID_NDK_HOME" \
      --sdl-dir build/android-deps/prefix -j2
 # -> platform/android/app/build/outputs/apk/debug/app-debug.apk
 
+# 发布 / CI 用的 release 包（用仓库共享 key 签名）
+bash tools/build_android.sh --ndk "$ANDROID_NDK_HOME" \
+     --sdl-dir build/android-deps/prefix --release -j2
+# -> platform/android/app/build/outputs/apk/release/app-release.apk
+
 # 只编 libmain.so（不需 JDK / Android SDK）
 bash tools/build_android.sh --native-only
 ```
 
 `build_android.sh` 做的事：用 NDK 工具链 `cmake` 出 `libmain.so`；把 `libmain.so`、
 `libSDL2.so`、`libSDL2_ttf.so` 放进 `platform/android/app/src/main/jniLibs/arm64-v8a/`；
-再跑 `./gradlew --no-daemon assembleDebug`。APK 内没有游戏数据。
+再跑 `./gradlew --no-daemon assembleDebug`（`--release` 时 `assembleRelease`）。APK 内没有游戏数据。
+
+### APK 签名
+
+- release 构建（`--release`，以及 CI 的 Release / Test build）统一使用仓库里的共享签名 key：
+  `platform/android/daytona-release.keystore`（PKCS12，RSA 2048，alias `daytona`，配置在
+  `platform/android/keystore.properties`），证书 SHA-256 为
+  `EA:E6:37:5B:C7:A9:DF:3E:90:AF:27:B2:9A:52:06:C3:4F:D8:6C:D0:80:A4:EC:53:54:00:09:BD:57:D4:D6:F8`。
+- 这个 key 有意随仓库公开，只用于保证所有 CI / 本地构建签名一致、新包能覆盖旧包安装；**不是**
+  应用商店或私密发布的 key，不要复用到别处。若 `keystore.properties` 或 keystore 缺失，Gradle
+  回退到 debug 签名（本地 `assembleDebug` 仍是 debug 签名）。
+- 之前的测试包都是 debug 签名且每次 CI 的 debug keystore 都不同；换成 release 包后需要
+  **先卸载旧包一次**（签名不同无法覆盖安装，`adb uninstall com.daytona.recomp`），之后所有
+  release / Test build APK 都可以直接覆盖升级。
 
 安装与首次启动：
 
@@ -216,7 +234,8 @@ cmake --build build-ios --config Release -- \
 `.github/workflows/ci.yml` 的 `android` / `ios` job 就是上面脚本的自动化版本：
 
 - `android`（`ubuntu-latest`）：JDK 17 + Android SDK 34 + NDK r27c → `build_sdl_android.sh` →
-  `build_android.sh`，产出 `Daytona-android-arm64-debug.apk`（`--native-only` 只编 `libmain.so`）；
+  `build_android.sh --release`，产出用共享 key 签名的 `Daytona-android-arm64.apk`（job 里用
+  `apksigner verify` 校验证书；`--native-only` 只编 `libmain.so`）；
 - `ios`（`macos-latest`）：`build_sdl_ios.sh`（静态 SDL2 + UIScene 补丁）→ `build_ios.sh`，
   产出 `Daytona-ios-unsigned.ipa`。
 

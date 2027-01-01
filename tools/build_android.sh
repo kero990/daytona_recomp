@@ -9,6 +9,10 @@
 #                   that can be run anywhere, including in WSL)
 #   (default)       native build + stage jniLibs + ./gradlew assembleDebug
 #                   -> app/build/outputs/apk/debug/app-debug.apk
+#   --release       same, with ./gradlew assembleRelease
+#                   -> app/build/outputs/apk/release/app-release.apk, signed
+#                      with the shared key in platform/android/keystore.properties
+#                      (same signature for CI and local builds)
 #                   needs JDK 17 and an Android SDK (platform 34, build-tools 34)
 #
 # The APK contains NO game data (copyrighted and large): on first launch the
@@ -130,7 +134,16 @@ echo "== gradle $GRADLE_TASK"
     bash ./gradlew --no-daemon "$GRADLE_TASK"
 )
 
-APK=$(find "$ROOT/platform/android/app/build/outputs/apk" -name '*.apk' -newer "$BUILD/libmain.so" 2>/dev/null | head -n 1)
-[ -n "$APK" ] && echo "APK: $APK"
+case "$GRADLE_TASK" in
+    assembleRelease) APK_DIR="$ROOT/platform/android/app/build/outputs/apk/release" ;;
+    *)               APK_DIR="$ROOT/platform/android/app/build/outputs/apk/debug" ;;
+esac
+APK=$(find "$APK_DIR" -name '*.apk' -newer "$BUILD/libmain.so" 2>/dev/null | head -n 1)
+[ -n "$APK" ] || APK=$(ls -t "$APK_DIR"/*.apk 2>/dev/null | head -n 1 || true)
+if [ -z "$APK" ]; then
+    echo "ERROR: Gradle finished but no APK was found under $APK_DIR" >&2
+    exit 1
+fi
+echo "APK: $APK"
 echo "Install with: adb install -r \"$APK\""
 echo "Logs:         adb logcat -s SDL daytona DEBUG"

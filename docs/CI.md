@@ -13,9 +13,19 @@ Android arm64-v8a、iOS arm64，不含 Windows 原生），并在推送 `v*` tag
 | `deps`（`_deps.yml`） | `ubuntu-latest` | 从 WebDAV 拉 `gen.tar.gz` + `pcrecomp.tar.gz`，解包后按 `config/lift.lock.json` / `config/toolchain.lock.json` 校验，结果存 Actions cache | Actions cache |
 | `checks` | `ubuntu-latest` | shell / Python 语法检查、`tools/touch_pad_check.sh`、`tools/ios_platform_check.sh`（不需要游戏文件） | 无 |
 | `linux`（矩阵 `x64` / `arm64`，`_build-linux.yml`） | x64：`ubuntu-latest`；arm64：`ubuntu-24.04-arm`（原生，不走 QEMU） | `docker run debian:10` 在**目标架构的原生容器**里跑 `tools/build_linux_glibc228.sh`：Debian 10 apt 源切 `archive.debian.org`、CMake 3.25.3 官方二进制、源码编译 SDL2 2.30.11 + SDL2_ttf 2.22.0、`readelf -V` 校验 GLIBC ≤ 2.28、打包带 `$ORIGIN/lib` rpath | `daytona-recomp-linux-x86_64.tar.gz`、`daytona-recomp-linux-aarch64.tar.gz` |
-| `android`（`_build-android.yml`） | `ubuntu-latest` | JDK 17 + Android SDK（`platforms;android-34`、`build-tools;34.0.0`）+ NDK r27c → `tools/build_sdl_android.sh` → `tools/build_android.sh`（`libmain.so` + Gradle `assembleDebug`） | `Daytona-android-arm64-debug.apk` |
+| `android`（`_build-android.yml`） | `ubuntu-latest` | JDK 17 + Android SDK（`platforms;android-34`、`build-tools;34.0.0`）+ NDK r27c → `tools/build_sdl_android.sh` → `tools/build_android.sh --release`（`libmain.so` + Gradle `assembleRelease`，用仓库共享 key `platform/android/daytona-release.keystore` 签名，`apksigner verify` 校验证书） | `Daytona-android-arm64.apk` |
 | `ios`（`_build-ios.yml`） | `macos-latest` | Xcode + `tools/build_sdl_ios.sh`（含 UIScene 生命周期补丁）→ `tools/build_ios.sh`（不签名） | `Daytona-ios-unsigned.ipa` |
 | `release` | `ubuntu-latest`，仅 `v*` tag | 下载全部 artifact，生成 `SHA256SUMS.txt`，`gh release create` 发布；**默认一律 `--prerelease`**（见下文） | GitHub Release |
+
+## APK 签名
+
+Android 的 Release 与 Test build 产物都是 **release 签名包**（不再是 debug APK），签名使用仓库里
+随代码提交的共享 key：`platform/android/keystore.properties` +
+`platform/android/daytona-release.keystore`（PKCS12，alias `daytona`，证书 SHA-256
+`EA:E6:37:5B:C7:A9:DF:3E:90:AF:27:B2:9A:52:06:C3:4F:D8:6C:D0:80:A4:EC:53:54:00:09:BD:57:D4:D6:F8`）。
+所有 CI 运行和本地 `--release` 构建得到的 APK 签名相同，可以互相覆盖安装；这是公开的项目构建
+key，不是商店 / 私密 key。CI 不需要额外的签名 secrets。旧 debug 签名测试包需卸载一次后再装
+release 包。细节见 [`BUILD-MOBILE.md`](BUILD-MOBILE.md)。
 
 ## 触发与版本号
 
