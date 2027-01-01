@@ -103,6 +103,8 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # This job does not check out the repository; tell gh which repo to use.
+          GH_REPO: ${{ github.repository }}
           # Pre-releases only until the project is declared mature: every tag
           # Release is marked prerelease unless this repository variable is 'true'.
           STABLE_RELEASE: ${{ vars.DAYTONA_STABLE_RELEASE }}
