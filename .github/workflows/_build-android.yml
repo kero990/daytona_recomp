@@ -18,6 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history: versionCode is `git rev-list --count HEAD`, so a
+          # shallow clone would give every build versionCode 1.
+          fetch-depth: 0
 
       - name: Restore lifted code + pcrecomp
         uses: actions/cache/restore@v4
